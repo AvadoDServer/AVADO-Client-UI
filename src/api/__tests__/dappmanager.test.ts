@@ -1,4 +1,5 @@
-import { createDappManager, unwrapEnvelope, WAMP_REALM, WAMP_URL, type WampCaller } from "../dappmanager";
+import { wampUrl } from "../../config/pageAddress";
+import { createDappManager, unwrapEnvelope, WAMP_REALM, type WampCaller } from "../dappmanager";
 
 type Call = { procedure: string; args?: unknown[]; kwargs?: Record<string, unknown> };
 
@@ -25,7 +26,7 @@ const PACKAGES = [
 
 describe("createDappManager", () => {
   it("uses the DAPPMANAGER router and realm (spec §2.6)", () => {
-    expect(WAMP_URL).toBe("ws://wamp.my.ava.do:8080/ws");
+    expect(wampUrl()).toBe("ws://wamp.my.ava.do:8080/ws");
     expect(WAMP_REALM).toBe("dappnode_admin");
   });
 

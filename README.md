@@ -62,6 +62,21 @@ unknown client or network and invalid field. The shell shows a "wrong
 configuration" banner when `problems` is not empty. `useClientConfig()`
 returns just the config.
 
+### http and https
+
+The same build works on `http://<package>.my.ava.do` and
+`https://<package>.my.ava.do` (`src/config/pageAddress.ts`). On http nothing
+changes: the page calls `apiUrl` and `ws://wamp.my.ava.do:8080/ws` directly.
+On https a browser refuses both, so the page calls its own address instead,
+and the package's https server must forward:
+
+- `/api/` to the package backend (port 9999), with the `/api` cut off
+- `/ws` to the box's WAMP router
+
+The router takes any connection without an `Origin`, and whoever reaches it
+controls the box. So the https server must refuse every request to `/api/`
+and `/ws` that names another `Origin` or `Host` than its own address.
+
 `public/client-config.json` is a dev sample; the build removes it from
 `dist/` so a package can't ship it by accident.
 
