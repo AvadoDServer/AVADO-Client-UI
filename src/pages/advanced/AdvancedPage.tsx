@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../api/ApiProvider";
 import type { ServiceAction } from "../../api/types";
+import { adminPackageUrl } from "../../components/shell/links";
 import {
   Button,
   Card,
@@ -130,8 +131,6 @@ export default function AdvancedPage() {
     const el = terminalRef.current;
     if (el && stickToBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [logsHtml]);
-
-  const adminUrl = `http://my.ava.do/#/packages/${config.packageName}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -278,7 +277,7 @@ export default function AdvancedPage() {
         </CardDescription>
         <Button
           as="a"
-          href={adminUrl}
+          href={adminPackageUrl(config.packageName)}
           target="_blank"
           rel="noopener noreferrer"
           variant="outline"

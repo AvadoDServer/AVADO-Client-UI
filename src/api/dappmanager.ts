@@ -10,10 +10,10 @@
  * as an `unreachable` ApiError (see wamp.ts).
  */
 import { ApiError } from "./errors";
+import { wampUrl } from "../config/pageAddress";
 import { WampClient, type WampOptions } from "./wamp";
 import type { DappManager, PackageState } from "./types";
 
-export const WAMP_URL = "ws://wamp.my.ava.do:8080/ws";
 export const WAMP_REALM = "dappnode_admin";
 
 const LIST_PACKAGES = "listPackages.dappmanager.dnp.dappnode.eth";
@@ -71,13 +71,13 @@ function stringRecord(v: unknown): Record<string, string> {
 }
 
 export interface DappManagerOptions {
-  /** A session to use (tests). By default a WampClient to WAMP_URL / WAMP_REALM. */
+  /** A session to use (tests). By default a WampClient to wampUrl() / WAMP_REALM. */
   wamp?: WampCaller;
   WebSocket?: WampOptions["WebSocket"];
 }
 
 export function createDappManager(opts: DappManagerOptions = {}): DappManager & { close(): void } {
-  const wamp = opts.wamp ?? new WampClient({ url: WAMP_URL, realm: WAMP_REALM, WebSocket: opts.WebSocket });
+  const wamp = opts.wamp ?? new WampClient({ url: wampUrl(), realm: WAMP_REALM, WebSocket: opts.WebSocket });
 
   const listPackageStates = async (): Promise<PackageState[]> => {
     // listPackages runs `docker system df`, which can be slow on a busy box.
