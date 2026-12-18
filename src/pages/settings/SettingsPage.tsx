@@ -5,6 +5,7 @@ import { isApiError } from "../../api/errors";
 import { isSettingsChangedError, saveSettingsMerged, SETTINGS_CHANGED_MESSAGE } from "../../api/settings";
 import type { Settings } from "../../api/types";
 import { notifySettingsSaved } from "../../components/shell/events";
+import { ADMIN_STORE_URL } from "../../components/shell/links";
 import { Badge, Button, Card, CardDescription, CardHeader, CardTitle, Input, Skeleton } from "../../components/ui";
 import type { ClientName } from "../../config/clientConfig";
 import { useClientConfig } from "../../config/ClientConfigProvider";
@@ -352,7 +353,7 @@ export default function SettingsPage() {
           </label>
           {mevBoostDisabled && (
             <p className="mt-2 text-xs text-fg-muted">
-              <a className="text-accent hover:underline" href="http://my.ava.do/#/installer">
+              <a className="text-accent hover:underline" href={ADMIN_STORE_URL}>
                 Install the MEV-Boost package
               </a>{" "}
               to enable this option.

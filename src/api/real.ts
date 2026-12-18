@@ -1,9 +1,11 @@
 /**
  * The real adapters for one client config (spec §3): package backend, beacon
- * and keymanager through `config.apiUrl`, DAPPMANAGER over WAMP. Nothing
+ * and keymanager through `config.apiUrl` (on an https page through the page's
+ * own address, see config/pageAddress.ts), DAPPMANAGER over WAMP. Nothing
  * connects until the first call.
  */
 import type { ClientConfig } from "../config/clientConfig";
+import { backendUrl } from "../config/pageAddress";
 import { createPackageBackend } from "./backend";
 import { createBeaconApi } from "./beacon";
 import { createDappManager } from "./dappmanager";
@@ -18,7 +20,8 @@ export interface RealApiDeps extends AdapterDeps {
 
 export type DisposableApi = Api & { dispose(): void };
 
-export function createRealApi(config: ClientConfig, deps: RealApiDeps = {}): DisposableApi {
+export function createRealApi(clientConfig: ClientConfig, deps: RealApiDeps = {}): DisposableApi {
+  const config = { ...clientConfig, apiUrl: backendUrl(clientConfig.apiUrl) };
   const dappmanager = createDappManager({ WebSocket: deps.WebSocket });
   return {
     backend: createPackageBackend(config, deps),
