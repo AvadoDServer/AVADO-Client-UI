@@ -15,6 +15,8 @@ export const MOCK_SCENARIOS = [
   "rebuilt",
   "restoring",
   "backup-required",
+  "going-back",
+  "real-chain",
 ] as const;
 
 export type MockScenarioName = (typeof MOCK_SCENARIOS)[number];
@@ -83,6 +85,7 @@ const readyStatus = (over: Partial<WalletStatus> = {}): WalletStatus => ({
   import: null,
   restore: null,
   scanning: false,
+  chainRepair: null,
   ...over,
 });
 
@@ -266,6 +269,24 @@ export const SCENARIOS: Record<MockScenarioName, () => MockScenario> = {
     settings: settings({ BACKUP_REQUIRED: true }),
     node: syncedNode({ weight: 0, expectedtime: 0 }),
     wallet: emptyWallet(),
+    summary: noRewards(),
+    logs: LOGS,
+  }),
+  "going-back": () => ({
+    name: "going-back",
+    walletStatus: readyStatus({ chainRepair: { state: "running", toBlock: 4_589_999, fromBlock: 4_616_157, date: "2025-02-15", finishedAt: null } }),
+    settings: settings(),
+    node: syncedNode({ blocks: 4_603_211, headers: 4_603_211, progress: 0.7846, ibd: true, weight: 0, expectedtime: 0 }),
+    wallet: stakingWallet({ stake: 0 }),
+    summary: noRewards(),
+    logs: LOGS,
+  }),
+  "real-chain": () => ({
+    name: "real-chain",
+    walletStatus: readyStatus({ chainRepair: { state: "done", toBlock: 4_589_999, fromBlock: 4_616_157, date: "2025-02-15", finishedAt: hoursAgo(2) } }),
+    settings: settings(),
+    node: syncedNode({ blocks: 5_120_400, headers: 6_405_759, progress: 0.8312, ibd: true, weight: 0, expectedtime: 0 }),
+    wallet: stakingWallet({ stake: 0 }),
     summary: noRewards(),
     logs: LOGS,
   }),

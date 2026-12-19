@@ -56,6 +56,21 @@ export interface RestoreResult {
   at: string;
 }
 
+/**
+ * The node had followed a chain nobody else uses (it missed a hard fork) and
+ * the monitor takes it back to the real one, by itself.
+ */
+export interface ChainRepairInfo {
+  /** running (going back) | done (downloads the real chain) | failed (tried again every 10 minutes) */
+  state: string;
+  /** The last block both chains share: where the node goes back to. */
+  toBlock: number;
+  fromBlock: number;
+  /** The day the two chains split ("2025-02-15"). */
+  date: string | null;
+  finishedAt: string | null;
+}
+
 export interface WalletStatus {
   state: WalletState | string;
   /** The monitor's own words (technical; shown under Details only). */
@@ -72,6 +87,8 @@ export interface WalletStatus {
   restore: RestoreResult | null;
   /** The wallet is scanning the blockchain (during a key import). */
   scanning: false | { duration?: number; progress?: number };
+  /** null: never needed, or a package that does not report it. */
+  chainRepair: ChainRepairInfo | null;
 }
 
 /** `GET /monitor/getenv`. */
@@ -178,6 +195,7 @@ export function parseWalletStatus(raw: unknown): WalletStatus | null {
   const m = isObject(raw.migration) ? raw.migration : null;
   const r = isObject(raw.rebuild) ? raw.rebuild : null;
   const imp = isObject(raw.import) && typeof raw.import.state === "string" ? (raw.import as unknown as ImportInfo) : null;
+  const c = isObject(raw.chainRepair) ? raw.chainRepair : null;
   const restore = isObject(raw.restore) && raw.restore.state === "failed" ? (raw.restore as unknown as RestoreResult) : null;
   return {
     state: raw.state,
@@ -210,6 +228,16 @@ export function parseWalletStatus(raw: unknown): WalletStatus | null {
     import: imp,
     restore,
     scanning: isObject(raw.scanning) ? (raw.scanning as { duration?: number; progress?: number }) : false,
+    chainRepair:
+      c && typeof c.toBlock === "number"
+        ? {
+            state: str(c.state) ?? "",
+            toBlock: c.toBlock,
+            fromBlock: typeof c.fromBlock === "number" ? c.fromBlock : c.toBlock,
+            date: str(c.date),
+            finishedAt: str(c.finishedAt),
+          }
+        : null,
   };
 }
 
