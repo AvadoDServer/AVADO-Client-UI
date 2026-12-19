@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Outlet } from "react-router";
 import { ShellFrame } from "../../components/shell/ShellFrame";
 import { useMode } from "../../settings/ModeProvider";
+import { ChainBanner } from "./banners/ChainBanner";
 import { WalletBanner } from "./banners/WalletBanner";
 import { APP_TITLE, QtumIdentity } from "./identity";
 import { visibleQtumNavItems } from "./nav";
@@ -20,6 +21,7 @@ function Frame() {
       problems={problems}
     >
       <WalletBanner />
+      <ChainBanner />
       <Outlet />
     </ShellFrame>
   );
