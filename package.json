@@ -3,7 +3,7 @@
   "version": "0.5.3",
   "private": true,
   "description": "Shared web UI for AVADO consensus-client packages",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
     "node": "^22.22.2 || >=24.15.0"
