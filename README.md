@@ -185,3 +185,7 @@ Serve `index.html` with `Cache-Control: no-cache`; assets are content-hashed.
   `useClientConfig()`, `useClientConfigStatus()`.
 - `src/api/types.ts`: adapter interfaces; `src/api/ApiProvider.tsx`:
   `ApiProvider` and `useApi()`; `src/api/mock.ts`: in-memory adapters.
+
+## Licence
+
+AVADO's own code in this repository is licensed under the [GNU General Public License v3.0](LICENSE). Programs and files from other projects that are used or packaged here keep their own licences.
