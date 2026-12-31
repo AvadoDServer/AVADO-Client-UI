@@ -1,0 +1,4 @@
+/* The Validator Actions app's Tailwind entry. Its theme and sources are in tailwind.actions.config.ts. */
+@import "tailwindcss" source(none);
+@import "../../app.css";
+@config "../../../tailwind.actions.config.ts";

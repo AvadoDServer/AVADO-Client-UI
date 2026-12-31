@@ -17,11 +17,12 @@ export interface ModalProps {
 }
 
 const FOCUSABLE =
-  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), iframe, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+  'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, iframe, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
 
 function focusables(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true",
+    // Not what is inside a closed <details>. Older browsers and jsdom have no checkVisibility.
+    (el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true" && (el.checkVisibility ? el.checkVisibility() : !el.closest("details:not([open]) > :not(summary)")),
   );
 }
 
