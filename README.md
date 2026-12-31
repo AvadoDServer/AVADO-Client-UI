@@ -60,13 +60,14 @@ contract's `get_relays()`) and its tests.
 
 ## Apps
 
-The repo builds three apps on the same design system:
+The repo builds four apps on the same design system:
 
 | App | Entry | Build | Output |
 | --- | --- | --- | --- |
 | Client UI (Nimbus, Teku, Prysm, Lighthouse) | `index.html` → `src/main.tsx` | `yarn build` | `dist/` |
 | Rocket Pool | `src/apps/rocketpool/index.html` → `main.tsx` | `yarn build:rocketpool` | `dist-rocketpool/` |
 | Qtum Staking | `src/apps/qtum/index.html` → `main.tsx` | `yarn build:qtum` | `dist-qtum/` |
+| Validator Actions | `src/apps/actions/index.html` → `main.tsx` | `yarn build:actions` | `dist-actions/` |
 
 `VITE_MOCK=1 yarn dev:rocketpool` runs the Rocket Pool app on its in-memory
 adapters (`src/apps/rocketpool/api/mock.ts`) with a demo node from
@@ -109,6 +110,18 @@ the demo (retry, rebuild, restore, key import, restart) finish by themselves
 after 4 seconds. Like the Rocket Pool app it has its own Vite and Tailwind
 configs (`vite.qtum.config.ts`, `tailwind.qtum.config.ts`), so `dist/` is the
 same with or without it.
+
+The Validator Actions app is the page of the Validator Actions package
+(`validator-actions.my.ava.do`): take ETH out of a compounding validator
+(EIP-7002) or switch a validator to compounding (EIP-7251). The package's
+backend prepares the transaction; the page checks it once more with code of
+its own (`src/apps/actions/lib/verifyTx.ts`) and hands it to the owner's
+browser wallet (EIP-6963 / EIP-1193, no wallet library). An amount of 0 would
+exit the validator, so it is refused in every layer. Inside the Admin the
+buttons open the page in its own tab, because wallets are not reliable in a
+page inside another page. `VITE_MOCK=1 yarn dev:actions` runs it on a demo box
+(`src/apps/actions/api/mock.ts`): `?scenario=mixed` (the default), `new`,
+`empty` or `syncing`.
 
 ## Runtime config
 

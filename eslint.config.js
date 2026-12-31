@@ -6,7 +6,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig(
-  { ignores: ["dist", "dist-rocketpool", "dist-qtum", "node_modules"] },
+  { ignores: ["dist", "dist-rocketpool", "dist-qtum", "dist-actions", "node_modules"] },
   {
     files: ["**/*.{ts,tsx}"],
     extends: [js.configs.recommended, tseslint.configs.recommended],
