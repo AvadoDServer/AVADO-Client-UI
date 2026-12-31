@@ -95,17 +95,19 @@ export async function connect(p: Provider, address: string, choose = false): Pro
 
 const toHex = (n: bigint) => `0x${n.toString(16)}`;
 
+/** The wallet's network. Most say "0x1", some 1 or "1". */
+async function chainOf(p: Provider): Promise<string | null> {
+  const id = await ask(p, "eth_chainId");
+  try {
+    return toHex(BigInt(id as string));
+  } catch {
+    return null;
+  }
+}
+
 export async function switchChain(p: Provider, chainId: number): Promise<void> {
   const want = toHex(BigInt(chainId));
-  const current = async () => {
-    const id = await ask(p, "eth_chainId");
-    try {
-      return toHex(BigInt(id as string));
-    } catch {
-      return null;
-    }
-  };
-  if ((await current()) === want) return;
+  if ((await chainOf(p)) === want) return;
   try {
     await ask(p, "wallet_switchEthereumChain", [{ chainId: want }]);
   } catch (e) {
@@ -114,7 +116,7 @@ export async function switchChain(p: Provider, chainId: number): Promise<void> {
   }
   // Some phone wallets say yes a moment before they have switched.
   for (let i = 0; i < 4; i++) {
-    if ((await current()) === want) return;
+    if ((await chainOf(p)) === want) return;
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new WalletError("wrong-network");
@@ -124,8 +126,7 @@ export async function switchChain(p: Provider, chainId: number): Promise<void> {
 export async function stillConnected(p: Provider, address: string, chainId: number): Promise<void> {
   const accounts = list(await ask(p, "eth_accounts"));
   if (!accounts.some((a) => same(a, address))) throw new WalletError("wrong-account", accounts[0]);
-  const id = await ask(p, "eth_chainId");
-  if (typeof id !== "string" || !/^0x[0-9a-f]+$/i.test(id) || BigInt(id) !== BigInt(chainId)) throw new WalletError("wrong-network");
+  if ((await chainOf(p)) !== toHex(BigInt(chainId))) throw new WalletError("wrong-network");
 }
 
 /** Hands the transaction to the wallet, which shows it to the owner. Returns its hash. */

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useActionsApi } from "../api/ApiProvider";
-import { loadRequests, nextLook, saveRequests, STORAGE_KEY, type SentRequest } from "./requests";
+import { loadRequests, mayAskAgain, nextLook, saveRequests, STORAGE_KEY, type SentRequest } from "./requests";
 
 export interface Requests {
   list: SentRequest[];
@@ -8,6 +8,8 @@ export interface Requests {
   remove: (id: string) => void;
   /** The newest request for this validator. */
   latestFor: (pubkey: string) => SentRequest | undefined;
+  /** Whether a request for this validator is still under way, also one another tab sent a moment ago. */
+  underWay: (pubkey: string) => boolean;
 }
 
 const Context = createContext<Requests | null>(null);
@@ -35,6 +37,7 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
     setList(listRef.current);
   }, []);
 
+  const underWay = useCallback((pubkey: string) => [...loadRequests(), ...listRef.current].some((r) => r.pubkey === pubkey && !mayAskAgain(r)), []);
   const add = useCallback((r: SentRequest) => update((l) => [r, ...l.filter((x) => x.id !== r.id)]), [update]);
   const remove = useCallback((id: string) => update((l) => l.filter((x) => x.id !== id)), [update]);
 
@@ -91,8 +94,8 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
   }, [api, update]);
 
   const value = useMemo<Requests>(
-    () => ({ list, add, remove, latestFor: (pubkey) => list.find((r) => r.pubkey === pubkey) }),
-    [list, add, remove],
+    () => ({ list, add, remove, underWay, latestFor: (pubkey) => list.find((r) => r.pubkey === pubkey) }),
+    [list, add, remove, underWay],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

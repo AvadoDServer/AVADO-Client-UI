@@ -82,6 +82,7 @@ it("stillConnected: the same account and network, without a question to the owne
   const p = provider({ eth_accounts: [ADDRESS], eth_chainId: "0x1" });
   expect(await code(stillConnected(p, ADDRESS, 1))).toBe("ok");
   expect(p.request.mock.calls.map((c) => c[0].method)).toEqual(["eth_accounts", "eth_chainId"]);
+  expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: 1 }), ADDRESS, 1))).toBe("ok");
   expect(await code(stillConnected(provider({ eth_accounts: [], eth_chainId: "0x1" }), ADDRESS, 1))).toBe("wrong-account");
   expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: "0x5" }), ADDRESS, 1))).toBe("wrong-network");
   expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: null }), ADDRESS, 1))).toBe("wrong-network");

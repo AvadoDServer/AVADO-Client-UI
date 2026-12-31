@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input, Modal, Skeleton } from "../../../components/ui";
 import { useActionsApi } from "../api/ApiProvider";
 import type { Action, Prepared, Validator } from "../api/types";
-import { costEth, exactEth, parseEth, shortEth } from "../lib/amount";
+import { costEth, exactEth, GWEI_PER_ETH, parseEth, shortEth } from "../lib/amount";
 import { isFramed } from "../lib/place";
+import { mayAskAgain } from "../lib/requests";
 import { useRequests } from "../lib/RequestsProvider";
 import { forget, hold, useSigningState, type SigningState } from "../lib/signing";
 import { amountError as amountText, day, shortAddress } from "../lib/texts";
@@ -21,6 +22,9 @@ export interface RequestDialogProps {
   chainId: number;
   onClose: () => void;
 }
+
+/** What always stays in a validator. `availableGwei` is what is above it, without the withdrawals on their way. */
+const MIN_GWEI = 32n * GWEI_PER_ETH;
 
 /** Costs and dates move a little all the time. This much more, and the owner has to see it first. */
 function changed(seen: Prepared, now: Prepared): boolean {
@@ -88,12 +92,6 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
     if (!withdraw) void load(null);
   }, [withdraw, load]);
 
-  // A new step starts at its beginning for the keyboard and a screen reader.
-  const firstStep = useRef(true);
-  useEffect(() => {
-    if (!firstStep.current) (body.current?.querySelector<HTMLElement>("input[inputmode]") ?? body.current)?.focus();
-    firstStep.current = false;
-  }, [step]);
 
   useEffect(() => {
     setSlow(false);
@@ -118,6 +116,8 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
     if (running.current || !v.address || !prepared || isFramed()) return;
     const held = hold(v.pubkey);
     if (!held) return;
+    // Another tab, or this window before it was opened again, has just sent one.
+    if (requests.underWay(v.pubkey)) return held.end();
     const reviewed = prepared;
     const amountGwei = reviewed.amountGwei === null ? null : BigInt(reviewed.amountGwei);
     running.current = true;
@@ -170,19 +170,31 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
     }
   };
 
+  const latest = requests.latestFor(v.pubkey);
   const sent = sentId ? requests.list.find((r) => r.id === sentId) : undefined;
+  /** Sent from another tab, or from this window before it was opened again: follow that one, no second one. */
+  const earlier = step !== "progress" && phase === "idle" && latest && !mayAskAgain(latest) ? latest : undefined;
   const title = step === "progress" ? (withdraw ? "Taking out ETH" : "Switching to compounding") : withdraw ? "Take out ETH" : "Switch to compounding";
   // While the wallet is asking, a stray click must not close the window.
   const close = phase === "signing" ? undefined : onClose;
   /** Another window or tab, or this one before it was closed, is still talking to a wallet. */
-  const elsewhere = phase === "idle" && step !== "progress" && signing !== "free";
+  const elsewhere = phase === "idle" && step !== "progress" && !earlier && signing !== "free";
+  const form = !elsewhere && !earlier;
+
+  // A new step starts at its beginning for the keyboard and a screen reader. The button that led to it is gone.
+  const asking = phase === "signing";
+  const firstStep = useRef(true);
+  useEffect(() => {
+    if (!firstStep.current) (body.current?.querySelector<HTMLElement>("input[inputmode]") ?? body.current)?.focus();
+    firstStep.current = false;
+  }, [step, form, asking]);
 
   return (
     <Modal open onClose={close} closeOnBackdrop={false} title={title} description={`Validator ${v.index}`}>
       <div ref={body} tabIndex={-1} className="flex flex-col gap-5 focus:outline-hidden">
-        {elsewhere && <Elsewhere state={signing} onChecked={() => forget(v.pubkey)} onClose={onClose} />}
+        {elsewhere && <Elsewhere state={signing} withdraw={withdraw} onChecked={() => forget(v.pubkey)} onClose={onClose} />}
 
-        {!elsewhere && step === "amount" && (
+        {form && step === "amount" && (
           <form
             className="flex flex-col gap-5"
             noValidate
@@ -213,7 +225,7 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
           </form>
         )}
 
-        {!elsewhere && step === "check" && (
+        {form && step === "check" && (
           <>
             {isChanged && prepared?.enoughForFee && (
               <Notice tone="warning" title="Something changed meanwhile" live>
@@ -280,7 +292,7 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
           </>
         )}
 
-        {!elsewhere && step === "wallet" && (
+        {form && step === "wallet" && (
           <>
             {phase === "signing" ? (
               <Notice tone="accent" title="Confirm in your wallet" live>
@@ -368,9 +380,9 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
           </>
         )}
 
-        {step === "progress" && sent && (
+        {(earlier ?? (step === "progress" && sent)) && (
           <>
-            <Progress request={sent} chainId={chainId} />
+            <Progress request={(earlier ?? sent)!} chainId={chainId} />
             <div className="flex justify-end">
               <Button onClick={onClose}>Close</Button>
             </div>
@@ -381,7 +393,7 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
   );
 }
 
-function Elsewhere({ state, onChecked, onClose }: { state: SigningState; onChecked: () => void; onClose: () => void }) {
+function Elsewhere({ state, withdraw, onChecked, onClose }: { state: SigningState; withdraw: boolean; onChecked: () => void; onClose: () => void }) {
   return state === "busy" ? (
     <>
       <Notice tone="warning" title="Your wallet is still asking" live>
@@ -396,7 +408,7 @@ function Elsewhere({ state, onChecked, onClose }: { state: SigningState; onCheck
   ) : (
     <>
       <Notice tone="warning" title="Did you confirm the last request?" live>
-        <p>This page was closed while your wallet was asking. Look at the activity in your wallet. If the request was sent, wait until it shows up on this page. Sending it again would take out ETH twice.</p>
+        <p>This page was closed while your wallet was asking. Look at the activity in your wallet. If the request was sent, wait until it shows up on this page. {withdraw ? "Sending it again would take out ETH twice." : "Sending it again would only cost the network fee twice."}</p>
       </Notice>
       <div className="flex flex-wrap justify-end gap-3">
         <Button variant="secondary" onClick={onChecked}>
@@ -414,8 +426,6 @@ function fee(p: Prepared): string {
 
 function WithdrawCheck({ p, v }: { p: Prepared; v: Validator }) {
   const amount = BigInt(p.amountGwei!);
-  // What stays: also without the withdrawals that are on their way already.
-  const pending = v.pendingWithdrawals.reduce((sum, w) => sum + BigInt(w.amountGwei), 0n);
   return (
     <>
       <Facts
@@ -427,7 +437,7 @@ function WithdrawCheck({ p, v }: { p: Prepared; v: Validator }) {
         ]}
       />
       <p className="text-sm text-fg-muted">
-        Your validator keeps running with about {shortEth(BigInt(p.balanceGwei) - pending - amount)} ETH. The {exactEth(amount)} ETH arrives in your wallet by itself. You cannot cancel this request once it is sent.
+        Your validator keeps running with about {shortEth(MIN_GWEI + BigInt(p.availableGwei) - amount)} ETH. The {exactEth(amount)} ETH arrives in your wallet by itself. You cannot cancel this request once it is sent.
       </p>
     </>
   );

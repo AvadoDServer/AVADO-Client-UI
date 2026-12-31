@@ -146,6 +146,7 @@ function AddValidator({ validators, onAdd, startOpen }: { validators: Validator[
   const [text, setText] = useState("");
   const [error, setError] = useState<string>();
   const [added, setAdded] = useState<string | null>(null);
+  const [open, setOpen] = useState(startOpen);
   const isIt = (id: string) => (v: Validator) => v.index === id || v.pubkey === id;
   const there = added === null ? undefined : validators.find(isIt(added));
   const submit = (e: FormEvent) => {
@@ -158,7 +159,7 @@ function AddValidator({ validators, onAdd, startOpen }: { validators: Validator[
     setText("");
   };
   return (
-    <details open={startOpen || added !== null || undefined} className="text-sm">
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)} className="text-sm">
       <summary className="cursor-pointer py-2.5 font-medium text-fg-muted">A validator is missing?</summary>
       <form onSubmit={submit} noValidate className="mt-1 flex max-w-md flex-col gap-3">
         <Input
@@ -176,7 +177,7 @@ function AddValidator({ validators, onAdd, startOpen }: { validators: Validator[
           Add
         </Button>
         <p role="status" className="text-fg">
-          {added === null ? "" : !there ? "Looking for it…" : there.status === null ? "Ethereum does not know this validator. Is the number right?" : `Validator ${there.index} is in the list above now.`}
+          {added === null ? "" : !there ? "Looking for it…" : there.status === null ? "Ethereum does not know this validator. Check the number or the public key." : `Validator ${there.index} is in the list above now.`}
         </p>
       </form>
     </details>

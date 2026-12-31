@@ -29,20 +29,21 @@ function Step({ state, children }: { state: StepState; children: string }) {
 /** How a request ended when it did not simply work. */
 function ended(r: SentRequest): { tone: NoticeTone; title: string; text: string } | null {
   const later = r.final ? "You can try again." : "You can try again in about 15 minutes, when Ethereum has made this final.";
+  const withdraw = r.action === "withdraw";
   switch (r.stage) {
     case "failed":
       return { tone: "danger", title: "The transaction failed", text: `Nothing changed on your validator. Only the network fee was paid. ${later}` };
     case "cancelled":
-      return { tone: "neutral", title: "Cancelled", text: "Another transaction in your wallet took its place. This request was not sent." };
+      return { tone: "neutral", title: "Cancelled", text: `Another transaction in your wallet took its place. This request was not sent. ${later}` };
     case "different":
-      return { tone: "danger", title: "Your wallet sent something else", text: "The transaction in your wallet was not this request, so this page cannot follow it." };
+      return { tone: "danger", title: "Your wallet sent something else", text: `The transaction in your wallet was not this request, so this page cannot follow it. ${later}` };
     case "ignored":
-      return { tone: "danger", title: "Ethereum did not accept the request", text: "The transaction went through, but nothing changed on your validator and no ETH was taken out. Please ask AVADO support before you try again." };
+      return { tone: "danger", title: "Ethereum did not accept the request", text: `The transaction went through, but ${withdraw ? "no ETH was taken out" : "your validator did not switch to compounding"}. Please ask AVADO support before you try again.` };
     case "unknown":
       return {
         tone: "warning",
         title: "Your AVADO can't tell how this ended",
-        text: r.action === "withdraw" ? "The transaction went through. Look on Etherscan under Withdrawals whether the ETH arrived." : "The transaction went through. Look at the validator above for its state.",
+        text: withdraw ? "The transaction went through. Look on Etherscan under Withdrawals whether the ETH arrived." : "The transaction went through. When your validator has switched, it says Compounding next to its number.",
       };
     default:
       return null;
@@ -51,7 +52,7 @@ function ended(r: SentRequest): { tone: NoticeTone; title: string; text: string 
 
 /** How a sent request is doing, from the wallet to the payout. */
 export function Progress({ request: r, chainId, onForget }: { request: SentRequest; chainId: number; onForget?: () => void }) {
-  const etherscan = r.stage === "unknown" || r.stage === "paid" ? `address/${r.address}#withdrawals` : `tx/${r.hash}`;
+  const etherscan = r.action === "withdraw" && (r.stage === "unknown" || r.stage === "paid") ? `address/${r.address}#withdrawals` : `tx/${r.hash}`;
   const link = chainId === 1 ? <ExternalLink href={`https://etherscan.io/${etherscan}`}>See it on Etherscan</ExternalLink> : null;
   const amount = r.amountGwei ? `${exactEth(BigInt(r.amountGwei))} ETH` : "";
   const forget = onForget && (
@@ -86,7 +87,7 @@ export function Progress({ request: r, chainId, onForget }: { request: SentReque
         ? `${paidLess ? `${paidLess} ETH (a little less than you asked for, because the balance had dropped)` : amount} will arrive in ${shortAddress(r.address)}. You don't have to do anything, and your validator keeps running.`
         : r.stage === "accepted"
           ? "Your validator is compounding now. Any ETH above 32 waits in Ethereum's queue first. Once it is back in the balance, you can take it out here."
-          : "Until Ethereum accepts it, this usually takes a few minutes. You can close this page.";
+          : "Ethereum usually accepts the request within a few minutes. You can close this page.";
   return (
     <div className="flex flex-col gap-4">
       <ol className="flex flex-col gap-3">

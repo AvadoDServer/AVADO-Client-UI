@@ -21,8 +21,8 @@ const FOCUSABLE =
 
 function focusables(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    // checkVisibility: not what is inside a closed <details> (missing in older browsers and jsdom).
-    (el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true" && (el.checkVisibility?.() ?? true),
+    // Not what is inside a closed <details>. Older browsers and jsdom have no checkVisibility.
+    (el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true" && (el.checkVisibility ? el.checkVisibility() : !el.closest("details:not([open]) > :not(summary)")),
   );
 }
 

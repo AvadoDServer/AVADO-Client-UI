@@ -106,13 +106,18 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       setSaid("Copied");
     } catch {
       // On http the browser gives no clipboard to a page.
-      setSaid("Select the text and copy it");
+      setSaid("Copy it by hand");
     }
   };
   return (
-    <Button variant="secondary" size="sm" onClick={() => void copy()}>
-      <span aria-live="polite">{said ?? label}</span>
-    </Button>
+    <>
+      <Button variant="secondary" size="sm" onClick={() => void copy()}>
+        {said ?? label}
+      </Button>
+      <span role="status" className="sr-only">
+        {said ?? ""}
+      </span>
+    </>
   );
 }
 

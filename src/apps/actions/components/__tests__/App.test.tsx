@@ -365,4 +365,35 @@ describe("Validator Actions", () => {
     expect(await screen.findByLabelText(/How much ETH/)).toBeInTheDocument();
     expect(within(dialog()).getByText("Validator 77")).toBeInTheDocument();
   });
+
+  // The request is sent but in no block yet, so the backend cannot know it either.
+  it("confirmed after the dialog was opened again: it follows that request, no second one", async () => {
+    let answer: (v: unknown) => void = () => {};
+    const w = installWallet({ eth_sendTransaction: () => new Promise((r) => (answer = r)) });
+    const mock = createMockApi("mixed", 0);
+    show({ follow: async () => ({ stage: "waiting", nonce: 5 }), prepare: mock.prepare });
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    await userEvent.click(await screen.findByText("My wallet shows nothing"));
+    await userEvent.click(await button("Close this window"));
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    await act(async () => answer(HASH));
+    expect(await within(dialog()).findByText(/Sent from your wallet/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/How much ETH/)).toBeNull();
+    expect(w.sent()).toHaveLength(1);
+  });
+
+  it("another tab sent one while this dialog was at the wallet step: nothing is sent", async () => {
+    const w = installWallet();
+    show({ follow: async () => ({ stage: "waiting", nonce: 5 }) });
+    await toWallet();
+    const b = await button("TestWallet");
+    // Written by the other tab; the "storage" event has not arrived here yet.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ id: HASH, fromBlock: 1, nonce: null, final: false, hash: HASH, action: "withdraw", index: "498211", pubkey: mockKey(498_211), amountGwei: "5", address: MOCK_ADDRESS, before: [], sentAt: Date.now(), stage: "not-found", seen: null, payoutTime: null }]));
+    await userEvent.click(b);
+    expect(w.calls).toHaveLength(0);
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY })));
+    expect(await within(dialog()).findByText(/Sent from your wallet/)).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(0);
+  });
 });
