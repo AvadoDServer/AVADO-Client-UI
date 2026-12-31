@@ -1,7 +1,7 @@
 import { Badge, Button, Card } from "../../../components/ui";
 import type { Action, Validator } from "../api/types";
 import { exactEth, shortEth } from "../lib/amount";
-import { mayAskAgain, type SentRequest } from "../lib/requests";
+import { isShownIn, mayAskAgain, type SentRequest } from "../lib/requests";
 import { cardNote, day, shortAddress } from "../lib/texts";
 import { TechDetails } from "./common";
 import { Progress } from "./Progress";
@@ -9,8 +9,8 @@ import { Progress } from "./Progress";
 export interface ValidatorCardProps {
   validator: Validator;
   chainId: number;
-  /** The newest request sent from here, until it is accepted. While it is under way there is no second one. */
-  open?: SentRequest;
+  /** The newest request sent from here. While it is under way there is no second one. */
+  latest?: SentRequest;
   /** The box is ready to prepare a transaction. */
   ready: boolean;
   /** Set when the action has to open in a tab of its own (inside the Admin): its address. */
@@ -20,14 +20,17 @@ export interface ValidatorCardProps {
   onRemove?: () => void;
 }
 
-export function ValidatorCard({ validator: v, chainId, open, ready, hrefFor, onStart, onForget, onRemove }: ValidatorCardProps) {
+export function ValidatorCard({ validator: v, chainId, latest, ready, hrefFor, onStart, onForget, onRemove }: ValidatorCardProps) {
   const note = cardNote(v);
   const known = v.status !== null;
   const compounding = v.type === "compounding";
   const action: Action | null = note === null && known ? (compounding ? "withdraw" : "compound") : null;
   const available = BigInt(v.availableGwei);
   const queued = BigInt(v.pendingDepositGwei ?? "0");
-  const underWay = open !== undefined && !mayAskAgain(open);
+  // Accepted: it moves to the lines below, as soon as the numbers of this card include it. Until then no button.
+  const waiting = latest?.stage === "accepted" && !isShownIn(v, latest);
+  const open = latest && latest.stage !== "paid" && (latest.stage !== "accepted" || waiting) ? latest : undefined;
+  const underWay = open !== undefined && (waiting || !mayAskAgain(open));
   const href = action && hrefFor?.(action, v);
   const label = action === "withdraw" ? "Take out ETH" : "Switch to compounding";
   const name = v.index !== null ? `Validator ${v.index}` : "New validator";

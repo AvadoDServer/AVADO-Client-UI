@@ -55,6 +55,20 @@ it("a tab that lost the validator does not ask the wallet, and frees nothing of 
   expect(signingState(A)).toBe("busy");
 });
 
+it("a full storage: this tab still keeps its own order", () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const h = hold(A)!;
+  expect(hold(A)).toBeNull();
+  expect(h.ask()).toBe(true);
+  h.end();
+  expect(signingState(A)).toBe("free");
+  spy.mockRestore();
+  hold(A)!.end();
+  expect(signingState(A)).toBe("free");
+});
+
 it("the window knows at once when it is free again", () => {
   const { result } = renderHook(() => useSigningState(A));
   let h: ReturnType<typeof hold> = null;

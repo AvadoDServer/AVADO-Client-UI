@@ -3,7 +3,7 @@
  * Only in this browser's storage. Nothing depends on it: withdrawals on their way are always read
  * from the beacon chain.
  */
-import type { Action, Stage } from "../api/types";
+import type { Action, Stage, Validator } from "../api/types";
 
 export const STORAGE_KEY = "avado.actions.requests";
 const MAX = 50;
@@ -61,6 +61,13 @@ export function nextLook(r: Pick<SentRequest, "action" | "stage" | "final">): nu
   // The newest blocks can still be replaced: look until its block is final (about 15 minutes).
   if (done) return r.final ? null : 60_000;
   return r.stage === "accepted" ? 5 * 60_000 : 12_000;
+}
+
+/** The validator as it is shown already includes this accepted request. The list can be a few minutes older. */
+export function isShownIn(v: Validator, r: SentRequest): boolean {
+  if (r.action === "compound") return v.type === "compounding";
+  if (r.seen === null || (r.payoutTime !== null && Date.now() > r.payoutTime)) return true;
+  return v.pendingWithdrawals.some((p) => `${p.epoch}:${p.amountGwei}` === r.seen);
 }
 
 /** Whether the owner may ask again for this validator after this request. */

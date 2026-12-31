@@ -418,4 +418,57 @@ describe("Validator Actions", () => {
       spies.forEach((x) => x.mockRestore());
     }
   });
+
+  it("accepted, but the list is older: no button and the request stays, until the card shows it", async () => {
+    const time = Date.now() + 9 * 86_400_000;
+    const request = { id: HASH, fromBlock: 1, nonce: 1, final: true, hash: HASH, action: "withdraw", index: "498211", pubkey: mockKey(498_211), amountGwei: "1000000000", address: MOCK_ADDRESS, before: [], sentAt: 1, stage: "accepted", seen: "2000:1000000000", payoutTime: time };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([request]));
+    const mock = createMockApi("mixed", 0);
+    const pending: Array<{ amountGwei: string; epoch: number; time: number }> = [];
+    show({
+      follow: async () => ({ stage: "accepted", final: true, entry: { epoch: 2000, amountGwei: "1000000000", time } }),
+      validators: async (x) => {
+        const l = await mock.validators(x);
+        return { ...l, validators: l.validators.map((v) => (v.index === "498211" ? { ...v, pendingWithdrawals: [...pending] } : v)) };
+      },
+    });
+    const card = await screen.findByRole("region", { name: "Validator 498211" });
+    expect(within(card).getByText("Accepted by Ethereum")).toBeInTheDocument();
+    expect(within(card).queryByRole("button")).toBeNull();
+    pending.push({ amountGwei: "1000000000", epoch: 2000, time });
+    // Any refresh, here after another dialog.
+    await userEvent.click(await button("Take out ETH, Validator 530077"));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Close dialog" }));
+    expect(await within(card).findByRole("button", { name: "Take out ETH, Validator 498211" })).toBeInTheDocument();
+    expect(within(card).queryByText("Accepted by Ethereum")).toBeNull();
+    expect(within(card).getByText(/on its way to/)).toBeInTheDocument();
+  });
+
+  it("the balance dropped since the list was read: offers the new maximum, not a dead end", async () => {
+    const w = installWallet();
+    const mock = createMockApi("mixed", 0);
+    let available = "1419999000";
+    show({
+      prepare: async (action, pubkey, amount) => {
+        if (BigInt(amount!) > BigInt(available)) throw new RefusedError("too-much", { availableGwei: available });
+        return mock.prepare(action, pubkey, amount);
+      },
+    });
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    await userEvent.click(await button("Use the maximum"));
+    await userEvent.click(await button("Continue"));
+    expect(await screen.findByText(/The balance has just changed\. You can take out at most 1\.419999 ETH now\./)).toBeInTheDocument();
+    expect(screen.getByLabelText(/How much ETH/)).toHaveValue("1.419999");
+    await userEvent.click(await button("Continue"));
+    await userEvent.click(await button("Continue to your wallet"));
+    // And once more, right before the wallet opens.
+    available = "1419998000";
+    await userEvent.click(await button("TestWallet"));
+    expect(await screen.findByText(/at most 1\.419998 ETH now/)).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(0);
+    await userEvent.click(await button("Continue"));
+    await userEvent.click(await button("Continue to your wallet"));
+    await userEvent.click(await button("TestWallet"));
+    await waitFor(() => expect(w.sent()).toHaveLength(1));
+  });
 });

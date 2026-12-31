@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Input, Modal, Skeleton } from "../../../components/ui";
 import { useActionsApi } from "../api/ApiProvider";
-import type { Action, Prepared, Validator } from "../api/types";
+import { RefusedError, type Action, type Prepared, type Validator } from "../api/types";
 import { costEth, exactEth, GWEI_PER_ETH, parseEth, shortEth } from "../lib/amount";
 import { isFramed } from "../lib/place";
 import { mayAskAgain } from "../lib/requests";
@@ -9,7 +9,7 @@ import { useRequests } from "../lib/RequestsProvider";
 import { forget, hold, useSigningState, type SigningState } from "../lib/signing";
 import { amountError as amountText, day, shortAddress } from "../lib/texts";
 import { verifyTx } from "../lib/verifyTx";
-import { connect, findWallets, send, stillConnected, switchChain, WalletError, type Wallet } from "../lib/wallet";
+import { connect, findWallets, nonceOf, send, stillConnected, switchChain, WalletError, type Wallet } from "../lib/wallet";
 import { CopyButton, ErrorNotice, ExternalLink, Facts, FullAddress, More, Notice, TechDetails } from "./common";
 import { Progress } from "./Progress";
 
@@ -40,7 +40,8 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
   const requests = useRequests();
   const signing = useSigningState(v.pubkey);
   const withdraw = action === "withdraw";
-  const max = BigInt(v.availableGwei);
+  /** The balance moves all the time: the last check may know a newer one than the list. */
+  const [max, setMax] = useState(BigInt(v.availableGwei));
 
   const [step, setStep] = useState<Step>(withdraw ? "amount" : "check");
   const [text, setText] = useState("");
@@ -69,6 +70,18 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
     };
   }, []);
 
+  /** The balance dropped a little since the list was read: back to the amount, with the new maximum. */
+  const tooMuch = useCallback((e: unknown): boolean => {
+    const now = e instanceof RefusedError && e.code === "too-much" ? e.extra.availableGwei : undefined;
+    if (typeof now !== "string" || !/^\d+$/.test(now)) return false;
+    setMax(BigInt(now));
+    setText(exactEth(BigInt(now)));
+    setAmountProblem(`The balance has just changed. You can take out at most ${exactEth(BigInt(now))} ETH now.`);
+    setPrepared(null);
+    setStep("amount");
+    return true;
+  }, []);
+
   const load = useCallback(
     async (gwei: bigint | null) => {
       const mine = { gwei };
@@ -80,10 +93,10 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
         const p = await api.prepare(action, v.pubkey, gwei === null ? null : String(gwei));
         if (asked.current === mine) setPrepared(p);
       } catch (e) {
-        if (asked.current === mine) setError(e);
+        if (asked.current === mine && !tooMuch(e)) setError(e);
       }
     },
-    [api, action, v.pubkey],
+    [api, action, v.pubkey, tooMuch],
   );
   const reload = () => void load(asked.current?.gwei ?? null);
 
@@ -159,10 +172,11 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
         seen: null,
         payoutTime: fresh.payout?.time ?? null,
       });
+      void nonceOf(wallet.provider, hash).then((n) => n !== null && requests.setNonce(hash, n));
       setSentId(hash);
       setStep("progress");
     } catch (e) {
-      setError(e);
+      if (!tooMuch(e)) setError(e);
     } finally {
       held.end();
       running.current = false;
@@ -382,7 +396,14 @@ export function RequestDialog({ action, validator: v, chainId, onClose }: Reques
 
         {(earlier ?? (step === "progress" && sent)) && (
           <>
-            <Progress request={(earlier ?? sent)!} chainId={chainId} />
+            <Progress
+              request={(earlier ?? sent)!}
+              chainId={chainId}
+              onForget={() => {
+                requests.remove((earlier ?? sent)!.id);
+                onClose();
+              }}
+            />
             <div className="flex justify-end">
               <Button onClick={onClose}>Close</Button>
             </div>

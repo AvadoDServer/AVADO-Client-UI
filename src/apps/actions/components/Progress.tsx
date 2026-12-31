@@ -34,7 +34,7 @@ function ended(r: SentRequest): { tone: NoticeTone; title: string; text: string 
     case "failed":
       return { tone: "danger", title: "The transaction failed", text: `Nothing changed on your validator. Only the network fee was paid. ${later}` };
     case "cancelled":
-      return { tone: "neutral", title: "Cancelled", text: `Another transaction in your wallet took its place. This request was not sent. ${later}` };
+      return { tone: "neutral", title: "Cancelled", text: `Another transaction in your wallet took its place, so this request did not go through. ${later}` };
     case "different":
       return { tone: "danger", title: "Your wallet sent something else", text: `The transaction in your wallet was not this request, so this page cannot follow it. ${later}` };
     case "ignored":

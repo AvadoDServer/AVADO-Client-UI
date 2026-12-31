@@ -1,5 +1,5 @@
 import type { PreparedTx } from "../../api/types";
-import { connect, findWallets, send, stillConnected, switchChain, type Provider, WalletError } from "../wallet";
+import { connect, findWallets, nonceOf, send, stillConnected, switchChain, type Provider, WalletError } from "../wallet";
 
 const ADDRESS = "0x71c7656ec7ab88b098defb751b7401b5f6d8976f";
 const HASH = `0x${"AB".repeat(32)}`;
@@ -86,6 +86,11 @@ it("stillConnected: the same account and network, without a question to the owne
   expect(await code(stillConnected(provider({ eth_accounts: [], eth_chainId: "0x1" }), ADDRESS, 1))).toBe("wrong-account");
   expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: "0x5" }), ADDRESS, 1))).toBe("wrong-network");
   expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: null }), ADDRESS, 1))).toBe("wrong-network");
+});
+
+it("nonceOf: the number of the transaction, or null", async () => {
+  expect(await nonceOf(provider({ eth_getTransactionByHash: { nonce: "0x1f" } }), HASH)).toBe(31);
+  for (const answer of [null, {}, { nonce: "x" }, { code: -32601, message: "no" }]) expect(await nonceOf(provider({ eth_getTransactionByHash: answer }), HASH)).toBeNull();
 });
 
 describe("send", () => {

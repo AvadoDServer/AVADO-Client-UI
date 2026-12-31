@@ -105,14 +105,13 @@ export default function HomePage() {
       {validators.length > 0 && (
         <div className="flex flex-col gap-4">
           {validators.map((v) => {
-            const latest = requests.latestFor(v.pubkey);
             const added = box.extra.find((id) => id === v.index || id === v.pubkey);
             return (
               <ValidatorCard
                 key={v.pubkey}
                 validator={v}
                 chainId={box.status?.chainId ?? 1}
-                open={latest && latest.stage !== "accepted" && latest.stage !== "paid" ? latest : undefined}
+                latest={requests.latestFor(v.pubkey)}
                 ready={ready}
                 hrefFor={isFramed() ? (action, x) => `${ownTabBase(box.status?.https ?? false)}${actionPath(action, x.pubkey)}` : undefined}
                 onStart={(action, x) => setOpen({ action, validator: x })}

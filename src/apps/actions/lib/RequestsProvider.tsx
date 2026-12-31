@@ -6,6 +6,8 @@ export interface Requests {
   list: SentRequest[];
   add: (r: SentRequest) => void;
   remove: (id: string) => void;
+  /** The transaction's number in the wallet. */
+  setNonce: (id: string, nonce: number) => void;
   /** The newest request for this validator. */
   latestFor: (pubkey: string) => SentRequest | undefined;
   /** Whether a request for this validator is still under way, also one another tab sent a moment ago. */
@@ -42,6 +44,8 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
   const add = useCallback((r: SentRequest) => update((l) => [r, ...l.filter((x) => x.id !== r.id)]), [update]);
   const remove = useCallback((id: string) => update((l) => l.filter((x) => x.id !== id)), [update]);
 
+  const setNonce = useCallback((id: string, nonce: number) => update((l) => l.map((x) => (x.id === id ? { ...x, nonce } : x))), [update]);
+
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY && e.key !== null) return;
@@ -73,7 +77,7 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
         };
         next = now;
         if ((Object.keys(now) as Array<keyof SentRequest>).some((k) => now[k] !== r[k])) {
-          update((l) => l.map((x) => (x.id === r.id ? now : x)));
+          update((l) => l.map((x) => (x.id === r.id ? { ...now, nonce: now.nonce ?? x.nonce } : x)));
           if (now.stage !== r.stage) changed.current?.();
         }
       } catch {
@@ -95,8 +99,8 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
   }, [api, update]);
 
   const value = useMemo<Requests>(
-    () => ({ list, add, remove, underWay, latestFor: (pubkey) => list.find((r) => r.pubkey === pubkey) }),
-    [list, add, remove, underWay],
+    () => ({ list, add, remove, setNonce, underWay, latestFor: (pubkey) => list.find((r) => r.pubkey === pubkey) }),
+    [list, add, remove, setNonce, underWay],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

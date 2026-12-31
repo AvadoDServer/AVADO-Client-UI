@@ -97,7 +97,13 @@ export function createMockApi(scenario = "mixed", latencyMs = 300): ActionsApi {
       looks.set(q.hash, n);
       if (n === 1) return { stage: "waiting" };
       if (n === 2) return { stage: "processing", block: 1 };
-      return { stage: "accepted", block: 1, ...(q.amountGwei && { entry: { epoch: 2000, amountGwei: q.amountGwei, time: Date.now() + 9 * DAY } }) };
+      const v = list.find((x) => x.pubkey === q.pubkey);
+      const entry = q.amountGwei ? { epoch: 2000, amountGwei: q.amountGwei, time: Date.now() + 9 * DAY } : undefined;
+      if (v && n === 3) {
+        if (entry) Object.assign(v, { pendingWithdrawals: [...v.pendingWithdrawals, entry], availableGwei: String(BigInt(v.availableGwei) - BigInt(entry.amountGwei)) });
+        else Object.assign(v, { type: "compounding", availableGwei: "0", withdraw: { ok: false, reason: "nothing-to-take" }, compound: { ok: false, reason: "already-compounding" } });
+      }
+      return { stage: "accepted", block: 1, final: n > 3, ...(entry && { entry }) };
     },
   };
 }

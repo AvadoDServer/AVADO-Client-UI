@@ -22,12 +22,14 @@ interface Entry {
 }
 type Entries = Record<string, Entry>;
 
-/** Also kept here, for a browser without storage. */
+/** Also kept here, for a browser without storage, or with a full one. */
 let memory: Entries = {};
+let stored = true;
 /** The windows of this tab: "storage" events only reach the other tabs. */
 const watchers = new Set<() => void>();
 
 function read(): Entries {
+  if (!stored) return memory;
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as unknown;
     return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Entries) : {};
@@ -43,7 +45,9 @@ function change(pubkey: string, entry: Entry | null): void {
   memory = all;
   try {
     localStorage.setItem(KEY, JSON.stringify(all));
+    stored = true;
   } catch {
+    stored = false;
     /* private window: this tab still knows */
   }
   for (const look of watchers) look();

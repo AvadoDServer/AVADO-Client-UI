@@ -129,6 +129,17 @@ export async function stillConnected(p: Provider, address: string, chainId: numb
   if ((await chainOf(p)) !== toHex(BigInt(chainId))) throw new WalletError("wrong-network");
 }
 
+/** The transaction's number in the wallet, to find it again when it is sped up there. Null when the wallet does not say. */
+export async function nonceOf(p: Provider, hash: string): Promise<number | null> {
+  try {
+    const tx = (await p.request({ method: "eth_getTransactionByHash", params: [hash] })) as { nonce?: unknown } | null;
+    const n = Number(BigInt(tx?.nonce as string));
+    return Number.isSafeInteger(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Hands the transaction to the wallet, which shows it to the owner. Returns its hash. */
 export async function send(p: Provider, tx: PreparedTx): Promise<string> {
   const hash = await ask(p, "eth_sendTransaction", [
