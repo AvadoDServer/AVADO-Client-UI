@@ -396,4 +396,26 @@ describe("Validator Actions", () => {
     expect(await within(dialog()).findByText(/Sent from your wallet/)).toBeInTheDocument();
     expect(w.sent()).toHaveLength(0);
   });
+
+  it("a browser that stores nothing: the request stays on the page and holds the button back", async () => {
+    const blocked = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    const spies = [vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked), vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked)];
+    try {
+      const w = installWallet();
+      let n = 0;
+      show({ follow: async () => (++n === 1 ? { stage: "waiting", nonce: 5 } : { stage: "processing", block: 1, nonce: 5 }) });
+      await toWallet();
+      await userEvent.click(await button("TestWallet"));
+      await within(dialog()).findByText(/Sent from your wallet/);
+      await waitFor(() => expect(n).toBeGreaterThan(0), { timeout: 4_000 });
+      await userEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+      expect(screen.getByText(/Sent from your wallet/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Take out ETH, Validator 498211" })).toBeNull();
+      expect(w.sent()).toHaveLength(1);
+    } finally {
+      spies.forEach((x) => x.mockRestore());
+    }
+  });
 });

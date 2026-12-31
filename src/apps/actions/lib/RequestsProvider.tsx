@@ -32,8 +32,9 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
     const stored = loadRequests();
     const known = [...stored, ...listRef.current.filter((r) => !stored.some((s) => s.id === r.id) && !fromStorage.current.has(r.id))];
     listRef.current = f(known);
-    fromStorage.current = new Set(listRef.current.map((r) => r.id));
     saveRequests(listRef.current);
+    // What really is in there: a browser that keeps nothing must not look like another tab that removed it.
+    fromStorage.current = new Set(loadRequests().map((r) => r.id));
     setList(listRef.current);
   }, []);
 
