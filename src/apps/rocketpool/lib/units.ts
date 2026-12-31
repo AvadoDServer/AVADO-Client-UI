@@ -3,7 +3,8 @@
  *
  * Smartnode sends big integers (wei, RPL base units) as JSON numbers; the
  * package backend turns any above 2^53 - 1 into strings with the exact
- * digits. So a big integer arrives as a string or a safe-integer number.
+ * digits (v1.26 and later send them all as strings). So a big integer
+ * arrives as a string or a safe-integer number.
  * All maths here is on bigint, so nothing is lost to floating point.
  */
 

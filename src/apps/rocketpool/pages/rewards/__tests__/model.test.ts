@@ -8,7 +8,7 @@ import type {
   NodeStatus,
   RewardsInfo,
 } from "../../../api/models";
-import { blockedIntervals, claimItems, claimTotals, ethOnBehalfElsewhere, floatEthToWei, payoutAddress, refundOnlyMinipool } from "../model";
+import { blockedIntervals, claimItems, claimTotals, ethOnBehalfElsewhere, ethShareToWei, payoutAddress, refundOnlyMinipool } from "../model";
 
 const ETH = 10n ** 18n;
 const milli = (n: number) => (BigInt(n) * ETH) / 10_000n; // n / 10,000 ETH
@@ -94,10 +94,24 @@ describe("claim everything, as Smartnode's claim-all composes it", () => {
   });
 
   it("converts Smartnode's float share to wei, rounded down", () => {
-    expect(floatEthToWei(0.0412)).toBe(41_200_000_000_000_000n);
-    expect(floatEthToWei(1.23456789)).toBe(1_234_567_000_000_000_000n);
-    expect(floatEthToWei(-1)).toBe(0n);
-    expect(floatEthToWei(Number.NaN)).toBe(0n);
+    expect(ethShareToWei(0.0412)).toBe(41_200_000_000_000_000n);
+    expect(ethShareToWei(1.23456789)).toBe(1_234_567_000_000_000_000n);
+    expect(ethShareToWei(-1)).toBe(0n);
+    expect(ethShareToWei(Number.NaN)).toBe(0n);
+  });
+
+  it("reads the share as Smartnode v1.26 sends it: an exact decimal in quotes", () => {
+    expect(ethShareToWei("0.0412")).toBe(41_200_000_000_000_000n);
+    expect(ethShareToWei("0.041234567890123456")).toBe(41_234_567_890_123_456n);
+    expect(ethShareToWei("0")).toBe(0n);
+    expect(ethShareToWei("-1")).toBe(0n);
+    expect(ethShareToWei("abc")).toBe(0n);
+
+    const base = inputs("mixed");
+    const items = claimItems({ ...base, feeDistributor: { ...base.feeDistributor!, nodeShare: "0.041234567890123456" } });
+    const share = items.find((i) => i.kind === "fee-distributor")!;
+    expect(share.eth).toBe(41_234_567_890_123_456n);
+    expect(share.approx).toBeFalsy();
   });
 
   it("lists periods whose rewards file isn't there yet", () => {

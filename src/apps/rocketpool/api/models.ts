@@ -1,16 +1,23 @@
 /**
  * What the package backend returns, typed. Smartnode shapes follow
- * `shared/types/api/*.go` at v1.24.2 (research §3.3); only the fields the
- * app reads are listed. The AVADO shapes follow the backend
+ * `shared/types/api/*.go` at v1.24.2 to v1.26 (research §3.3); only the
+ * fields the app reads are listed. The AVADO shapes follow the backend
  * (`build/backend/src/avado/*`, task-2 report).
  *
  * Big integers (wei, RPL) are `BigNumberish`: a JSON number when it is a safe
  * integer, else a string with the exact digits (the backend's bigint-safe
- * parse). Format them with `lib/units`, never with Number().
+ * parse; Smartnode v1.26 and later send all of them as strings). Format them
+ * with `lib/units`, never with Number().
  */
 import type { BigNumberish } from "../lib/units";
 
 export type { BigNumberish };
+
+/**
+ * A decimal amount or fraction (ETH, commission): a JSON number before
+ * Smartnode v1.26, an exact decimal in quotes ("0.14") since.
+ */
+export type DecimalNumber = number | string;
 
 /* ------------------------------------------------------------------ */
 /* Smartnode envelope and transactions                                 */
@@ -108,7 +115,7 @@ export interface NodeStatus extends SnEnvelope {
   /** The legacy RPL stake that must stay while minipools exist (15% of borrowed ETH). */
   rplStakeThreshold?: BigNumberish;
   /** 0.15 today. */
-  rplStakeThresholdFraction?: number;
+  rplStakeThresholdFraction?: DecimalNumber;
   /** RPL locked on the node (pDAO proposal bonds); it can't be unstaked. */
   nodeRPLLocked?: BigNumberish;
   unstakingRPL: BigNumberish;
@@ -209,7 +216,7 @@ export interface MinipoolDetails {
   validatorPubkey: string;
   status: { status: MinipoolStatusName; statusBlock: number; statusTime: string; isVacant: boolean };
   depositType?: string;
-  node: { address: string; fee: number; depositBalance: BigNumberish; refundBalance: BigNumberish; depositAssigned: boolean };
+  node: { address: string; fee: DecimalNumber; depositBalance: BigNumberish; refundBalance: BigNumberish; depositAssigned: boolean };
   user?: { depositBalance: BigNumberish; depositAssigned: boolean; depositAssignedTime: string };
   balances: TokenBalances;
   nodeShareOfETHBalance: BigNumberish;
@@ -375,10 +382,10 @@ export interface CanDistributeMegapool extends CanResponse {
   exitingValidatorCount: number;
 }
 
-/** `GET node/can-distribute` (the fee distributor). `nodeShare` is ETH as a float (Smartnode's own type). */
+/** `GET node/can-distribute` (the fee distributor). `nodeShare` is in ETH, not wei. */
 export interface CanDistributeFeeDistributor extends CanResponse {
   balance: BigNumberish;
-  nodeShare: number;
+  nodeShare: DecimalNumber;
 }
 
 /** `GET node/get-bond-requirement?numValidators=N`: the total bond for a megapool with N validators. */

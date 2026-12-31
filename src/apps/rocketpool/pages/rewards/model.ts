@@ -16,12 +16,13 @@
  *   7. ETH staked on behalf    node/withdraw-eth
  *
  * pDAO proposal bonds are left out (governance is not in scope).
- * Pure: amounts are exact bigints, except the fee distributor's share, which
- * Smartnode itself reports as a float (marked `approx`).
+ * Pure: amounts are exact bigints, except the fee distributor's share from a
+ * Smartnode before v1.26, which reports it as a float (marked `approx`).
  */
 import type {
   CanDistributeFeeDistributor,
   CanDistributeMegapool,
+  DecimalNumber,
   MegapoolPendingRewards,
   MinipoolDetails,
   MinipoolDistributeDetails,
@@ -29,7 +30,7 @@ import type {
   RewardsInfo,
   RewardsInterval,
 } from "../../api/models";
-import { isZeroAddress, sameAddress, toBigInt, WEI_PER_ETH } from "../../lib/units";
+import { isZeroAddress, parseUnits, sameAddress, toBigInt, WEI_PER_ETH } from "../../lib/units";
 import { minipoolRefund, refundClaimable } from "../validators/model";
 
 export type ClaimKind = "megapool" | "fee-distributor" | "minipool" | "minipool-refund" | "periodic" | "unclaimed" | "credit" | "eth-on-behalf";
@@ -82,8 +83,12 @@ export function refundOnlyMinipool(mp: MinipoolDetails, balances: MinipoolDistri
 
 const big = (v: unknown): bigint => toBigInt(v as string | number | null | undefined) ?? 0n;
 
-/** ETH as a float (Smartnode's fee-distributor share) → wei, rounded down to 6 decimals. */
-export function floatEthToWei(eth: number): bigint {
+/**
+ * Smartnode's fee-distributor share, in ETH → wei. Since v1.26 it is an exact
+ * decimal in quotes ("0.0412"); before that a float, rounded down to 6 decimals.
+ */
+export function ethShareToWei(eth: DecimalNumber): bigint {
+  if (typeof eth === "string") return parseUnits(eth) ?? 0n;
   if (!Number.isFinite(eth) || eth <= 0) return 0n;
   return BigInt(Math.floor(eth * 1e6)) * (WEI_PER_ETH / 1_000_000n);
 }
@@ -115,9 +120,9 @@ export function claimItems({ node, rewards, megapoolCan, megapoolPending, feeDis
       kind: "fee-distributor",
       title: "Minipool block rewards",
       text: "Block rewards (tips paid by Ethereum users) your minipools collected. Your share goes to your withdrawal address.",
-      eth: floatEthToWei(feeDistributor.nodeShare),
+      eth: ethShareToWei(feeDistributor.nodeShare),
       rpl: 0n,
-      approx: true,
+      approx: typeof feeDistributor.nodeShare === "number",
     });
   }
 
