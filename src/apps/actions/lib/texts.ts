@@ -28,7 +28,7 @@ export function cardNote(v: Validator, now = Date.now()): string | null {
     case "too-new":
       return `This validator is new. You can take out ETH from ${verdict.time ? day(verdict.time, now) : "about a day after its start"}.`;
     case "old-credentials":
-      return "This validator has no withdrawal address yet. Set one first on the Ethereum Launchpad.";
+      return "This validator has no withdrawal address yet. Set one first with the app \"ETH Withdrawal address tool\" from the store.";
     case "nothing-to-take":
       return v.pendingDepositGwei && v.pendingDepositGwei !== "0"
         ? "Nothing to take out now. The ETH above 32 is still on its way back into this validator."
