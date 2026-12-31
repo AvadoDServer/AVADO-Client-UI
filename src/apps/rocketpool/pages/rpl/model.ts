@@ -67,7 +67,7 @@ export function rplView(node: NodeStatus, nowMs: number): RplView {
     unstakingState,
     periodMs,
     otherRplAddress: other,
-    minimumPercent: Math.round((node.rplStakeThresholdFraction ?? 0.15) * 100),
+    minimumPercent: Math.round(Number(node.rplStakeThresholdFraction ?? 0.15) * 100),
   };
 }
 

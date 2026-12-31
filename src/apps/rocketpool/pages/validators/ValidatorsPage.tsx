@@ -274,7 +274,7 @@ function MinipoolCard({
           { label: "Borrowed from Rocket Pool", value: formatEth(mp.user?.depositBalance) },
           {
             label: "Commission",
-            value: `${(mp.node.fee * 100).toFixed(1).replace(/\.0$/, "")}%`,
+            value: `${(Number(mp.node.fee) * 100).toFixed(1).replace(/\.0$/, "")}%`,
             hint: "Your cut of the rewards earned on the borrowed ETH.",
           },
           { label: "Validator balance", value: mp.validator.exists ? formatEth(mp.validator.balance) : "—" },
