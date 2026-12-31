@@ -27,7 +27,7 @@ export function findWallets(waitMs = 400, win: Window = window): Promise<Wallet[
     const onAnnounce = (e: Event) => {
       const { info, provider } = (e as Announce).detail ?? {};
       if (!provider || typeof provider.request !== "function" || typeof info?.name !== "string") return;
-      const id = typeof info.rdns === "string" && info.rdns ? info.rdns : String(info.uuid);
+      const id = typeof info.rdns === "string" && info.rdns ? info.rdns : typeof info.uuid === "string" ? info.uuid : info.name;
       const icon = typeof info.icon === "string" && /^data:image\//.test(info.icon) ? info.icon : null;
       found.set(id, { id, name: info.name.slice(0, 40), icon, provider });
     };
@@ -35,14 +35,18 @@ export function findWallets(waitMs = 400, win: Window = window): Promise<Wallet[
     win.dispatchEvent(new Event("eip6963:requestProvider"));
     setTimeout(() => {
       win.removeEventListener("eip6963:announceProvider", onAnnounce);
-      const old = (win as { ethereum?: Provider }).ethereum;
-      if (found.size === 0 && old && typeof old.request === "function") found.set("injected", { id: "injected", name: "Browser wallet", icon: null, provider: old });
+      // Older wallets do not announce themselves. Frame is one of them, also next to others.
+      const old = (win as { ethereum?: Provider & { isFrame?: boolean } }).ethereum;
+      if (old && typeof old.request === "function") {
+        if (old.isFrame && ![...found.values()].some((w) => w.name === "Frame")) found.set("frame", { id: "frame", name: "Frame", icon: null, provider: old });
+        else if (found.size === 0) found.set("injected", { id: "injected", name: "Browser wallet", icon: null, provider: old });
+      }
       resolve([...found.values()].sort((a, b) => a.name.localeCompare(b.name)));
     }, waitMs);
   });
 }
 
-export type WalletProblem = "rejected" | "pending" | "wrong-account" | "wrong-network" | "no-hash" | "failed";
+export type WalletProblem = "rejected" | "pending" | "wrong-account" | "wrong-network" | "locked" | "blind-signing" | "no-hash" | "failed";
 
 export class WalletError extends Error {
   constructor(
@@ -56,11 +60,13 @@ export class WalletError extends Error {
 
 function toWalletError(e: unknown): WalletError {
   if (e instanceof WalletError) return e;
-  const err = e as { code?: unknown; message?: unknown; data?: { originalError?: { code?: unknown } } } | null;
-  const code = err?.data?.originalError?.code ?? err?.code;
+  const err = e as { code?: unknown; message?: unknown; data?: { originalError?: { code?: unknown } }; cause?: { code?: unknown } } | null;
+  const code = err?.data?.originalError?.code ?? err?.cause?.code ?? err?.code;
   const message = typeof err?.message === "string" ? err.message.slice(0, 300) : undefined;
-  if (code === 4001 || code === "ACTION_REJECTED" || /user (rejected|denied|cancel)/i.test(message ?? "")) return new WalletError("rejected");
+  if (code === 4001 || code === "ACTION_REJECTED" || /user (rejected|denied|declined|cancel)|(denied|cancelled|rejected) by (the )?user|popup closed|0x6985/i.test(message ?? "")) return new WalletError("rejected");
   if (code === -32002) return new WalletError("pending");
+  if (/blind signing|contract data|0x6a80/i.test(message ?? "")) return new WalletError("blind-signing", message);
+  if (/0x5515|0x6511|0x6b0c|locked device|device is locked|open the ethereum app/i.test(message ?? "")) return new WalletError("locked", message);
   return new WalletError("failed", message);
 }
 
@@ -77,7 +83,12 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /** Connects, and makes sure the wallet offers the withdrawal address. `choose` opens the wallet's account picker first. */
 export async function connect(p: Provider, address: string, choose = false): Promise<void> {
-  if (choose) await ask(p, "wallet_requestPermissions", [{ eth_accounts: {} }]);
+  if (choose) {
+    // Not every wallet has an account picker for pages. Then the owner switches in the wallet itself.
+    await ask(p, "wallet_requestPermissions", [{ eth_accounts: {} }]).catch((e: unknown) => {
+      if (e instanceof WalletError && (e.code === "rejected" || e.code === "pending")) throw e;
+    });
+  }
   const accounts = list(await ask(p, "eth_requestAccounts"));
   if (!accounts.some((a) => same(a, address))) throw new WalletError("wrong-account", accounts[0]);
 }
@@ -101,7 +112,20 @@ export async function switchChain(p: Provider, chainId: number): Promise<void> {
     if (e instanceof WalletError && (e.code === "rejected" || e.code === "pending")) throw e;
     throw new WalletError("wrong-network");
   }
-  if ((await current()) !== want) throw new WalletError("wrong-network");
+  // Some phone wallets say yes a moment before they have switched.
+  for (let i = 0; i < 4; i++) {
+    if ((await current()) === want) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new WalletError("wrong-network");
+}
+
+/** Right before sending: still the same account and network? Asks the owner nothing. */
+export async function stillConnected(p: Provider, address: string, chainId: number): Promise<void> {
+  const accounts = list(await ask(p, "eth_accounts"));
+  if (!accounts.some((a) => same(a, address))) throw new WalletError("wrong-account", accounts[0]);
+  const id = await ask(p, "eth_chainId");
+  if (typeof id !== "string" || !/^0x[0-9a-f]+$/i.test(id) || BigInt(id) !== BigInt(chainId)) throw new WalletError("wrong-network");
 }
 
 /** Hands the transaction to the wallet, which shows it to the owner. Returns its hash. */

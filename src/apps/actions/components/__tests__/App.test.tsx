@@ -1,9 +1,10 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import App from "../../App";
-import { createMockApi, MOCK_ADDRESS, mockKey } from "../../api/mock";
+import { createMockApi, MOCK_ADDRESS, mockKey, mockValidator } from "../../api/mock";
 import { RefusedError, type ActionsApi } from "../../api/types";
 import { STORAGE_KEY } from "../../lib/requests";
+import { hold } from "../../lib/signing";
 
 const HASH = `0x${"ab".repeat(32)}`;
 type Answers = Partial<Record<string, () => unknown>>;
@@ -12,7 +13,7 @@ let off = () => {};
 /** A wallet in the browser. Returns the methods it was asked. */
 function installWallet(answers: Answers = {}) {
   const calls: Array<{ method: string; params?: unknown }> = [];
-  const all: Answers = { eth_requestAccounts: () => [MOCK_ADDRESS], eth_chainId: () => "0x1", eth_sendTransaction: () => HASH, ...answers };
+  const all: Answers = { eth_requestAccounts: () => [MOCK_ADDRESS], eth_accounts: () => [MOCK_ADDRESS], eth_chainId: () => "0x1", eth_sendTransaction: () => HASH, ...answers };
   const provider = {
     request: async (r: { method: string; params?: unknown }) => {
       calls.push(r);
@@ -66,14 +67,14 @@ describe("Validator Actions", () => {
   it("asks for an amount within the limit", async () => {
     show();
     await userEvent.click(await button("Take out ETH, Validator 498211"));
-    for (const [text, says] of [["0", /more than 0/], ["1,5", /point, not a comma/], ["2", /at most 1\.42 ETH/]] as const) {
+    for (const [text, says] of [["0", /more than 0/], ["1,2,3", /without a comma/], ["2", /at most 1\.42 ETH/], ["1,5", /at most 1\.42 ETH/]] as const) {
       const field = screen.getByLabelText(/How much ETH/);
       await userEvent.clear(field);
       await userEvent.type(field, text);
       await userEvent.click(await button("Continue"));
       expect(screen.getByText(says)).toBeInTheDocument();
     }
-    await userEvent.click(await button("Take everything"));
+    await userEvent.click(await button("Use the maximum"));
     expect(screen.getByLabelText(/How much ETH/)).toHaveValue("1.42");
   });
 
@@ -139,7 +140,7 @@ describe("Validator Actions", () => {
 
   it("another account, then the right one", async () => {
     let account = `0x${"11".repeat(20)}`;
-    const w = installWallet({ eth_requestAccounts: () => [account], wallet_requestPermissions: () => ((account = MOCK_ADDRESS), []) });
+    const w = installWallet({ eth_requestAccounts: () => [account], eth_accounts: () => [account], wallet_requestPermissions: () => ((account = MOCK_ADDRESS), []) });
     show();
     await toWallet();
     await userEvent.click(await button("TestWallet"));
@@ -190,7 +191,7 @@ describe("Validator Actions", () => {
 
   it("a client that is catching up blocks everything, with one clear reason", async () => {
     show({}, "syncing");
-    expect(await screen.findByText("Teku is catching up")).toBeInTheDocument();
+    expect(await screen.findByText("Teku is catching up with Ethereum")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByRole("button", { name: /Take out/ })).toBeNull();
   });
@@ -219,12 +220,149 @@ describe("Validator Actions", () => {
     expect(await screen.findByText("No validators found on this AVADO")).toBeInTheDocument();
   });
 
-  it("an ignored request says so, and the button is back", async () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ hash: HASH, action: "withdraw", index: "498211", pubkey: mockKey(498_211), amountGwei: "5", address: MOCK_ADDRESS, before: [], sentAt: 1, stage: "ignored", seen: null, payoutTime: null }]));
+  it("an ignored request says so; the button is back once the owner removes the note", async () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ id: HASH, fromBlock: 1, nonce: 1, final: true, hash: HASH, action: "withdraw", index: "498211", pubkey: mockKey(498_211), amountGwei: "5", address: MOCK_ADDRESS, before: [], sentAt: 1, stage: "ignored", seen: null, payoutTime: null }]));
     show();
     expect(await screen.findByText("Ethereum did not accept the request")).toBeInTheDocument();
-    expect(await button("Take out ETH, Validator 498211")).toBeEnabled();
+    await button("Take out ETH, Validator 530077");
+    expect(screen.queryByRole("button", { name: "Take out ETH, Validator 498211" })).toBeNull();
     await userEvent.click(await button("Remove this note"));
     expect(screen.queryByText("Ethereum did not accept the request")).toBeNull();
+    expect(await button("Take out ETH, Validator 498211")).toBeEnabled();
+  });
+
+  // Two answers of the backend that cross each other must never mix the amounts.
+  it("Back while the check is running, then another amount: only the new amount is shown and signed", async () => {
+    const w = installWallet();
+    const mock = createMockApi("mixed", 0);
+    let first: () => void = () => {};
+    let n = 0;
+    show({
+      prepare: async (...a) => {
+        if (++n === 1) await new Promise<void>((r) => (first = r));
+        return mock.prepare(...a);
+      },
+    });
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    await userEvent.type(screen.getByLabelText(/How much ETH/), "1.4");
+    await userEvent.click(await button("Continue"));
+    await userEvent.click(await button("Back"));
+    const field = screen.getByLabelText(/How much ETH/);
+    await userEvent.clear(field);
+    await userEvent.type(field, "0.1");
+    await userEvent.click(await button("Continue"));
+    await act(async () => first());
+    expect(await within(dialog()).findByText("0.1 ETH")).toBeInTheDocument();
+    expect(within(dialog()).queryByText("1.4 ETH")).toBeNull();
+    await userEvent.click(await button("Continue to your wallet"));
+    await userEvent.click(await button("TestWallet"));
+    await waitFor(() => expect(w.sent()).toHaveLength(1));
+    const [tx] = w.sent()[0].params as [{ data: string }];
+    expect(tx.data.slice(98)).toBe((100_000_000).toString(16).padStart(16, "0"));
+  });
+
+  it("closed during the last check: the wallet is not asked, and a second try sends once", async () => {
+    const w = installWallet();
+    const mock = createMockApi("mixed", 0);
+    let late: () => void = () => {};
+    let n = 0;
+    show({
+      prepare: async (...a) => {
+        if (++n === 2) await new Promise<void>((r) => (late = r));
+        return mock.prepare(...a);
+      },
+    });
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => late());
+    expect(w.sent()).toHaveLength(0);
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    expect(await within(dialog()).findByText(/Sent from your wallet/)).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(1);
+  });
+
+  it("closed while the wallet is asking: no second request until it has answered", async () => {
+    let reject: (e: unknown) => void = () => {};
+    const w = installWallet({ eth_sendTransaction: () => new Promise((_, r) => (reject = r)) });
+    show();
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    await userEvent.click(await screen.findByText("My wallet shows nothing"));
+    await userEvent.click(await button("Close this window"));
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    expect(await screen.findByText("Your wallet is still asking")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/How much ETH/)).toBeNull();
+    await act(async () => reject({ code: 4001, message: "" }));
+    expect(await screen.findByLabelText(/How much ETH/)).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(1);
+  });
+
+  it("another tab is asking the wallet for this validator: this one waits", async () => {
+    const h = hold(mockKey(498_211))!;
+    show();
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    expect(screen.getByText("Your wallet is still asking")).toBeInTheDocument();
+    act(() => h.end());
+    expect(await screen.findByLabelText(/How much ETH/)).toBeInTheDocument();
+  });
+
+  it("the page was closed while the wallet was asking: the owner looks in the wallet first", async () => {
+    const h = hold(mockKey(498_211))!;
+    h.ask();
+    window.dispatchEvent(new Event("pagehide"));
+    show();
+    await userEvent.click(await button("Take out ETH, Validator 498211"));
+    expect(screen.getByText("Did you confirm the last request?")).toBeInTheDocument();
+    await userEvent.click(await button("It was not sent"));
+    expect(await screen.findByLabelText(/How much ETH/)).toBeInTheDocument();
+    h.end();
+  });
+
+  it("a much higher fee right before signing goes back to the check", async () => {
+    const w = installWallet();
+    const mock = createMockApi("mixed", 0);
+    let n = 0;
+    show({ prepare: async (...a) => ({ ...(await mock.prepare(...a)), ...(++n === 2 && { costWei: "9000000000000000" }) }) });
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    expect(await screen.findByText("Something changed meanwhile")).toBeInTheDocument();
+    expect(within(dialog()).getByText("about 0.009 ETH")).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(0);
+  });
+
+  it("the account was changed in the wallet at the last moment: nothing is sent", async () => {
+    const w = installWallet({ eth_accounts: () => [`0x${"11".repeat(20)}`] });
+    show();
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    expect(await screen.findByText("Wrong account")).toBeInTheDocument();
+    expect(w.sent()).toHaveLength(0);
+  });
+
+  it("rejected in the wallet: says so at once, and it can be tried again", async () => {
+    installWallet({ eth_sendTransaction: () => Promise.reject({ code: 4001, message: "" }) });
+    show();
+    await toWallet();
+    await userEvent.click(await button("TestWallet"));
+    expect(await screen.findByText("Cancelled")).toBeInTheDocument();
+    expect(screen.queryByText("Your wallet is still asking")).toBeNull();
+    expect(await button("TestWallet")).toBeEnabled();
+  });
+
+  it("opens the action for a validator that was added by hand in the Admin", async () => {
+    const key = mockKey(77);
+    window.history.replaceState(null, "", `/?do=withdraw&validator=${key}`);
+    const mock = createMockApi("mixed", 0);
+    show({
+      validators: async (extra) => {
+        const l = await mock.validators([]);
+        return { ...l, validators: [...l.validators, ...(extra.includes(key) ? [mockValidator(77, { keyIn: [] })] : [])] };
+      },
+    });
+    expect(await screen.findByLabelText(/How much ETH/)).toBeInTheDocument();
+    expect(within(dialog()).getByText("Validator 77")).toBeInTheDocument();
   });
 });

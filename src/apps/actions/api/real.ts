@@ -9,7 +9,7 @@ export function createRealApi(doFetch: typeof fetch = (...a) => globalThis.fetch
     let res: Response;
     let body: unknown;
     try {
-      res = await doFetch(`/api/${path}${query ? `?${query}` : ""}`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+      res = await doFetch(`/api/${path}${query ? `?${query}` : ""}`, { headers: { Accept: "application/json", "X-Avado-Request": "1" }, signal: AbortSignal.timeout(timeoutMs) });
       body = await res.json();
     } catch (e) {
       throw new BackendError("The app on your AVADO does not answer.", e instanceof Error ? e.message : String(e));
@@ -28,6 +28,6 @@ export function createRealApi(doFetch: typeof fetch = (...a) => globalThis.fetch
     status: () => get("status", {}, 30_000),
     validators: (extra) => get("validators", { extra: extra.join(",") }),
     prepare: (action, pubkey, amountGwei) => get("prepare", { action, pubkey, amountGwei }),
-    follow: (q: FollowQuery) => get("follow", { hash: q.hash, action: q.action, pubkey: q.pubkey, amountGwei: q.amountGwei, before: q.before.join(","), seen: q.seen }),
+    follow: (q: FollowQuery) => get("follow", { ...q, before: q.before.join(","), fromBlock: String(q.fromBlock), nonce: q.nonce === null ? null : String(q.nonce) }),
   };
 }

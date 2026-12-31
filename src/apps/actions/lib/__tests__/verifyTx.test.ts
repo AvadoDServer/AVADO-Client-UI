@@ -36,9 +36,10 @@ describe("verifyTx", () => {
     ["another sender", { from: `0x${"11".repeat(20)}` }],
     ["another network", { chainId: 560048 }],
     ["no fee", { value: "0" }],
-    ["a high fee", { value: "1000000000000001" }],
+    ["a high fee", { value: "100000000000001" }],
     ["a negative fee", { value: "-1" }],
     ["huge gas", { gas: "30000000" }],
+    ["no gas limit", { gas: null }],
   ])("refuses %s", (_, change) => {
     expect(() => verifyTx({ ...good, ...change }, want)).toThrow(UnsafeTransactionError);
   });

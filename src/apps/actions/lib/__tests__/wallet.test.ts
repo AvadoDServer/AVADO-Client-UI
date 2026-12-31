@@ -1,5 +1,5 @@
 import type { PreparedTx } from "../../api/types";
-import { connect, findWallets, send, switchChain, type Provider, WalletError } from "../wallet";
+import { connect, findWallets, send, stillConnected, switchChain, type Provider, WalletError } from "../wallet";
 
 const ADDRESS = "0x71c7656ec7ab88b098defb751b7401b5f6d8976f";
 const HASH = `0x${"AB".repeat(32)}`;
@@ -38,6 +38,13 @@ describe("findWallets", () => {
     (window as { ethereum?: unknown }).ethereum = { request: async () => null };
     expect((await findWallets(5)).map((w) => w.name)).toEqual(["Browser wallet"]);
   });
+
+  it("finds Frame next to a wallet that announces itself", async () => {
+    (window as { ethereum?: unknown }).ethereum = { request: async () => null, isFrame: true };
+    const off = announce({ uuid: "1", name: "Rabby", rdns: "io.rabby" });
+    expect((await findWallets(5)).map((w) => w.name)).toEqual(["Frame", "Rabby"]);
+    off();
+  });
 });
 
 describe("connect", () => {
@@ -50,6 +57,10 @@ describe("connect", () => {
     const p = provider({ wallet_requestPermissions: [], eth_requestAccounts: [ADDRESS] });
     await connect(p, ADDRESS, true);
     expect(p.request.mock.calls.map((c) => c[0].method)).toEqual(["wallet_requestPermissions", "eth_requestAccounts"]);
+  });
+  it("goes on without an account picker, but not after a cancel there", async () => {
+    expect(await code(connect(provider({ wallet_requestPermissions: { code: -32601, message: "no such method" }, eth_requestAccounts: [ADDRESS] }), ADDRESS, true))).toBe("ok");
+    expect(await code(connect(provider({ wallet_requestPermissions: { code: 4001, message: "" }, eth_requestAccounts: [ADDRESS] }), ADDRESS, true))).toBe("rejected");
   });
   it("tells a cancel from a waiting question", async () => {
     expect(await code(connect(provider({ eth_requestAccounts: { code: 4001, message: "x" } }), ADDRESS))).toBe("rejected");
@@ -67,6 +78,15 @@ describe("switchChain", () => {
   });
 });
 
+it("stillConnected: the same account and network, without a question to the owner", async () => {
+  const p = provider({ eth_accounts: [ADDRESS], eth_chainId: "0x1" });
+  expect(await code(stillConnected(p, ADDRESS, 1))).toBe("ok");
+  expect(p.request.mock.calls.map((c) => c[0].method)).toEqual(["eth_accounts", "eth_chainId"]);
+  expect(await code(stillConnected(provider({ eth_accounts: [], eth_chainId: "0x1" }), ADDRESS, 1))).toBe("wrong-account");
+  expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: "0x5" }), ADDRESS, 1))).toBe("wrong-network");
+  expect(await code(stillConnected(provider({ eth_accounts: [ADDRESS], eth_chainId: null }), ADDRESS, 1))).toBe("wrong-network");
+});
+
 describe("send", () => {
   const tx: PreparedTx = { chainId: 1, from: ADDRESS, to: "0xaa", data: "0xbb", value: "357", gas: "200000" };
   it("passes on exactly the checked fields and returns the hash", async () => {
@@ -74,6 +94,11 @@ describe("send", () => {
     expect(await send(p, tx)).toBe(HASH.toLowerCase());
     expect(p.request).toHaveBeenCalledWith({ method: "eth_sendTransaction", params: [{ from: ADDRESS, to: "0xaa", data: "0xbb", value: "0x165", chainId: "0x1", gas: "0x30d40" }] });
   });
+  it.each([
+    [{ code: -32603, message: "Ledger device: locked device (0x5515)" }, "locked"],
+    [{ code: -32603, message: "Please enable Blind signing in the Ethereum app" }, "blind-signing"],
+    [{ code: -32000, message: "MetaMask Tx Signature: User denied transaction signature." }, "rejected"],
+  ])("knows what a hardware wallet says: %j", async (e, says) => expect(await code(send(provider({ eth_sendTransaction: e }), tx))).toBe(says));
   it("does not take anything else for a hash", async () => {
     expect(await code(send(provider({ eth_sendTransaction: null }), tx))).toBe("no-hash");
     expect(await code(send(provider({ eth_sendTransaction: { code: -32603, message: "boom", data: { originalError: { code: 4001 } } } }), tx))).toBe("rejected");

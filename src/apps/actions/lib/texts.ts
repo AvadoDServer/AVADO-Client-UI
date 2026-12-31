@@ -58,6 +58,7 @@ const PROBLEMS: Record<Problem, string> = {
   busy: "The network is unusually busy and asks a high fee for this. Try again in an hour.",
   "too-much": "This is more than you can take out now.",
   "contract-address": "The withdrawal address is a smart contract. Use the service it belongs to.",
+  "just-asked": "A request for this validator was sent a moment ago. Wait 5 minutes, then look at the new amounts.",
   "would-fail": "Ethereum would refuse this transaction right now. Try again in a few minutes.",
 };
 
@@ -66,7 +67,7 @@ export function amountError(e: AmountError, maxGwei: bigint): string {
     case "empty":
       return "Type an amount.";
     case "comma":
-      return "Use a point, not a comma. For example 1.5";
+      return "Write the amount without a comma, for example 1.5 or 1500.";
     case "not-a-number":
       return "Type a number, for example 1.5";
     case "too-precise":
@@ -97,9 +98,13 @@ export function explain(e: unknown, address: string | null = null): PlainProblem
       case "pending":
         return { title: "Your wallet is waiting", text: "Open your wallet: a question is already waiting there." };
       case "wrong-account":
-        return { title: "Wrong account", text: `Only the withdrawal address of this validator can do this. Choose the account ${a} in your wallet.`, detail: e.detail && `offered: ${e.detail}` };
+        return { title: "Wrong account", text: `Only the withdrawal address of this validator can do this. Switch to ${a} in your wallet, then try again.`, detail: e.detail && `offered: ${e.detail}` };
       case "wrong-network":
         return { title: "Wrong network", text: "Switch your wallet to Ethereum Mainnet and try again." };
+      case "locked":
+        return { title: "Your Ledger or Trezor is locked", text: "Unlock it, open the Ethereum app on it and try again. Nothing was sent.", detail: e.detail };
+      case "blind-signing":
+        return { title: "Your Ledger refused it", text: "Update the Ethereum app on your Ledger, or turn on blind signing in its settings. Then try again. Nothing was sent.", detail: e.detail };
       case "no-hash":
         return { title: "No answer from your wallet", text: "Look at the activity in your wallet before you try again. If it was sent, it shows up on this page within minutes." };
       default:

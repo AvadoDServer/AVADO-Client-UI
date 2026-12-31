@@ -2,8 +2,8 @@ import { mockValidator } from "../../api/mock";
 import type { Reason, Status } from "../../api/types";
 import { loadExtra, parseValidatorId, saveExtra } from "../extra";
 import { actionPath, ownTabBase } from "../place";
-import { boxProblems, isReady } from "../problems";
-import { loadRequests, nextLook, saveRequests, STORAGE_KEY, type SentRequest } from "../requests";
+import { boxProblems, catchingUp, isReady } from "../problems";
+import { loadRequests, mayAskAgain, nextLook, saveRequests, STORAGE_KEY, type SentRequest } from "../requests";
 import { cardNote, day } from "../texts";
 
 const KEY = `0x${"ab".repeat(48)}`;
@@ -27,7 +27,7 @@ it("signing moves to https only on the box, and only when it has its certificate
   expect(actionPath("withdraw", KEY)).toBe(`/?do=withdraw&validator=${KEY}`);
 });
 
-const request: SentRequest = { hash: `0x${"12".repeat(32)}`, action: "withdraw", index: "5", pubkey: KEY, amountGwei: "5", address: "0x", before: [], sentAt: 1, stage: "waiting", seen: null, payoutTime: null };
+const request: SentRequest = { id: `0x${"12".repeat(32)}`, fromBlock: 1, nonce: null, final: false, hash: `0x${"12".repeat(32)}`, action: "withdraw", index: "5", pubkey: KEY, amountGwei: "5", address: "0x", before: [], sentAt: 1, stage: "waiting", seen: null, payoutTime: null };
 
 it("sent requests survive a reload; broken ones are left out", () => {
   saveRequests([request]);
@@ -40,9 +40,22 @@ it("sent requests survive a reload; broken ones are left out", () => {
 
 it("looks often until it is accepted, then seldom until it is paid", () => {
   expect(nextLook(request)).toBe(12_000);
-  expect(nextLook({ action: "withdraw", stage: "accepted" })).toBe(300_000);
-  expect(nextLook({ action: "compound", stage: "accepted" })).toBeNull();
-  for (const stage of ["paid", "failed", "ignored", "different"] as const) expect(nextLook({ action: "withdraw", stage })).toBeNull();
+  expect(nextLook({ action: "withdraw", stage: "accepted", final: true })).toBe(300_000);
+  expect(nextLook({ action: "compound", stage: "accepted", final: true })).toBeNull();
+  for (const stage of ["paid", "failed", "ignored", "different", "cancelled", "unknown"] as const) {
+    expect(nextLook({ action: "withdraw", stage, final: true })).toBeNull();
+    // The newest blocks can still be replaced.
+    expect(nextLook({ action: "withdraw", stage, final: false })).toBe(60_000);
+  }
+});
+
+it("a new request only when the last one can no longer come back", () => {
+  for (const stage of ["not-found", "waiting", "processing", "ignored"] as const) for (const final of [true, false]) expect(mayAskAgain({ stage, final })).toBe(false);
+  for (const stage of ["failed", "cancelled", "different", "unknown"] as const) {
+    expect(mayAskAgain({ stage, final: false })).toBe(false);
+    expect(mayAskAgain({ stage, final: true })).toBe(true);
+  }
+  expect(mayAskAgain({ stage: "accepted", final: false })).toBe(true);
 });
 
 it("every reason without a button has a sentence", () => {
@@ -64,7 +77,13 @@ it("one problem of the box at a time, the beacon client first", () => {
   const s = (beacon: Status["beacon"]["state"], execution: Status["execution"]["state"]): Status => ({ version: "", chainId: 1, https: false, beacon: { client: "Teku", state: beacon, syncDistance: 0 }, execution: { client: "Geth", state: execution } });
   expect(boxProblems(s("ready", "ready"))).toEqual([]);
   expect(isReady(s("ready", "ready"))).toBe(true);
-  for (const state of ["missing", "offline", "syncing", "wrong-chain"] as const) {
+  expect(catchingUp(s("ready", "ready"))).toBeNull();
+  // Nothing to repair, so not a problem: the page says to wait.
+  expect(boxProblems(s("syncing", "syncing"))).toEqual([]);
+  expect(catchingUp(s("syncing", "ready"))).toBe("Teku");
+  expect(catchingUp(s("ready", "syncing"))).toBe("Geth");
+  expect(isReady(s("syncing", "ready")) || isReady(s("ready", "syncing"))).toBe(false);
+  for (const state of ["missing", "offline", "wrong-chain"] as const) {
     expect(boxProblems(s(state, "missing")).map((p) => p.id)).toEqual(["beacon"]);
     expect(boxProblems(s("ready", state)).map((p) => p.id)).toEqual(["execution"]);
     expect(isReady(s("ready", state)) || isReady(s(state, "ready"))).toBe(false);

@@ -35,7 +35,8 @@ export type Problem =
   | "busy"
   | "too-much"
   | "contract-address"
-  | "would-fail";
+  | "would-fail"
+  | "just-asked";
 
 export type Verdict = { ok: true } | { ok: false; reason: Reason; epoch?: number; time?: number };
 
@@ -89,12 +90,20 @@ export interface Prepared {
   enoughForFee: boolean;
   payout: { epoch: number; time: number; sure: boolean } | null;
   before: string[];
+  /** The first block the request can be in. */
+  fromBlock: number;
 }
 
-export type Stage = "not-found" | "waiting" | "failed" | "different" | "processing" | "accepted" | "paid" | "ignored";
+export type Stage = "not-found" | "waiting" | "cancelled" | "failed" | "different" | "processing" | "accepted" | "paid" | "ignored" | "unknown";
 
 export interface Followed {
   stage: Stage;
+  /** Its block can no longer change. */
+  final?: boolean;
+  /** The transaction's number in the wallet. */
+  nonce?: number;
+  /** Another transaction with the same request took its place (sped up in the wallet). */
+  hash?: string;
   block?: number;
   entry?: { epoch: number; amountGwei: string; time: number };
 }
@@ -107,6 +116,8 @@ export interface FollowQuery {
   before: string[];
   /** "epoch:amountGwei" of the withdrawal already proved to be this request's. */
   seen: string | null;
+  fromBlock: number;
+  nonce: number | null;
 }
 
 export interface ActionsApi {

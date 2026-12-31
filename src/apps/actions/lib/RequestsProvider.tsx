@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useActionsApi } from "../api/ApiProvider";
-import { isOver, loadRequests, nextLook, saveRequests, type SentRequest } from "./requests";
+import { loadRequests, nextLook, saveRequests, STORAGE_KEY, type SentRequest } from "./requests";
 
 export interface Requests {
   list: SentRequest[];
   add: (r: SentRequest) => void;
-  remove: (hash: string) => void;
-  /** The request that keeps this validator busy: sent, but not taken by the beacon chain yet. */
-  openFor: (pubkey: string) => SentRequest | undefined;
+  remove: (id: string) => void;
+  /** The newest request for this validator. */
+  latestFor: (pubkey: string) => SentRequest | undefined;
 }
 
 const Context = createContext<Requests | null>(null);
@@ -18,45 +18,69 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
   const api = useActionsApi();
   const [list, setList] = useState<SentRequest[]>(loadRequests);
   const listRef = useRef(list);
+  /** The ones that were in the storage at the last look: gone from there means removed in another tab. */
+  const fromStorage = useRef(new Set(list.map((r) => r.id)));
   const due = useRef(new Map<string, number>());
   const busy = useRef(new Set<string>());
   const changed = useRef(onChange);
   changed.current = onChange;
 
   const update = useCallback((f: (l: SentRequest[]) => SentRequest[]) => {
-    listRef.current = f(listRef.current);
+    // Another tab may have added one: start from what is stored. Without storage from what this tab knows.
+    const stored = loadRequests();
+    const known = [...stored, ...listRef.current.filter((r) => !stored.some((s) => s.id === r.id) && !fromStorage.current.has(r.id))];
+    listRef.current = f(known);
+    fromStorage.current = new Set(listRef.current.map((r) => r.id));
     saveRequests(listRef.current);
     setList(listRef.current);
   }, []);
 
-  const add = useCallback((r: SentRequest) => update((l) => [r, ...l.filter((x) => x.hash !== r.hash)]), [update]);
-  const remove = useCallback((hash: string) => update((l) => l.filter((x) => x.hash !== hash)), [update]);
+  const add = useCallback((r: SentRequest) => update((l) => [r, ...l.filter((x) => x.id !== r.id)]), [update]);
+  const remove = useCallback((id: string) => update((l) => l.filter((x) => x.id !== id)), [update]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY && e.key !== null) return;
+      listRef.current = loadRequests();
+      fromStorage.current = new Set(listRef.current.map((r) => r.id));
+      setList(listRef.current);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   useEffect(() => {
     let stopped = false;
     const look = async (r: SentRequest) => {
-      if (busy.current.has(r.hash)) return;
-      busy.current.add(r.hash);
-      let stage = r.stage;
+      if (busy.current.has(r.id)) return;
+      busy.current.add(r.id);
+      let next: Pick<SentRequest, "action" | "stage" | "final"> = r;
       try {
-        const f = await api.follow({ hash: r.hash, action: r.action, pubkey: r.pubkey, amountGwei: r.amountGwei, before: r.before, seen: r.seen });
+        const f = await api.follow({ hash: r.hash, action: r.action, pubkey: r.pubkey, amountGwei: r.amountGwei, before: r.before, seen: r.seen, fromBlock: r.fromBlock, nonce: r.nonce });
         if (stopped) return;
-        stage = f.stage;
-        const seen = f.entry ? `${f.entry.epoch}:${f.entry.amountGwei}` : r.seen;
-        const payoutTime = f.entry?.time ?? r.payoutTime;
-        if (stage !== r.stage || seen !== r.seen) {
-          update((l) => l.map((x) => (x.hash === r.hash ? { ...x, stage, seen, payoutTime } : x)));
-          changed.current?.();
+        const now: SentRequest = {
+          ...r,
+          hash: f.hash ?? r.hash,
+          stage: f.stage,
+          final: f.final ?? false,
+          nonce: f.nonce ?? r.nonce,
+          seen: f.entry ? `${f.entry.epoch}:${f.entry.amountGwei}` : r.seen,
+          payoutTime: f.entry?.time ?? r.payoutTime,
+        };
+        next = now;
+        if ((Object.keys(now) as Array<keyof SentRequest>).some((k) => now[k] !== r[k])) {
+          update((l) => l.map((x) => (x.id === r.id ? now : x)));
+          if (now.stage !== r.stage) changed.current?.();
         }
       } catch {
         /* the box is busy or restarting: look again later */
       } finally {
-        busy.current.delete(r.hash);
-        due.current.set(r.hash, Date.now() + (nextLook({ action: r.action, stage }) ?? Number.POSITIVE_INFINITY));
+        busy.current.delete(r.id);
+        due.current.set(r.id, Date.now() + (nextLook(next) ?? Number.POSITIVE_INFINITY));
       }
     };
     const tick = () => {
-      for (const r of listRef.current) if (nextLook(r) !== null && (due.current.get(r.hash) ?? 0) <= Date.now()) void look(r);
+      for (const r of listRef.current) if (nextLook(r) !== null && (due.current.get(r.id) ?? 0) <= Date.now()) void look(r);
     };
     tick();
     const timer = setInterval(tick, TICK_MS);
@@ -67,7 +91,7 @@ export function RequestsProvider({ children, onChange }: { children: ReactNode; 
   }, [api, update]);
 
   const value = useMemo<Requests>(
-    () => ({ list, add, remove, openFor: (pubkey) => list.find((r) => r.pubkey === pubkey && !isOver(r.stage) && r.stage !== "accepted") }),
+    () => ({ list, add, remove, latestFor: (pubkey) => list.find((r) => r.pubkey === pubkey) }),
     [list, add, remove],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;

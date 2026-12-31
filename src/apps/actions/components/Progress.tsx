@@ -2,7 +2,7 @@ import { Button, cn } from "../../../components/ui";
 import { exactEth } from "../lib/amount";
 import type { SentRequest } from "../lib/requests";
 import { day, shortAddress } from "../lib/texts";
-import { ExternalLink, Notice, TechDetails } from "./common";
+import { ExternalLink, Notice, TechDetails, type NoticeTone } from "./common";
 
 type StepState = "done" | "now" | "later";
 
@@ -26,9 +26,33 @@ function Step({ state, children }: { state: StepState; children: string }) {
   );
 }
 
+/** How a request ended when it did not simply work. */
+function ended(r: SentRequest): { tone: NoticeTone; title: string; text: string } | null {
+  const later = r.final ? "You can try again." : "You can try again in about 15 minutes, when Ethereum has made this final.";
+  switch (r.stage) {
+    case "failed":
+      return { tone: "danger", title: "The transaction failed", text: `Nothing changed on your validator. Only the network fee was paid. ${later}` };
+    case "cancelled":
+      return { tone: "neutral", title: "Cancelled", text: "Another transaction in your wallet took its place. This request was not sent." };
+    case "different":
+      return { tone: "danger", title: "Your wallet sent something else", text: "The transaction in your wallet was not this request, so this page cannot follow it." };
+    case "ignored":
+      return { tone: "danger", title: "Ethereum did not accept the request", text: "The transaction went through, but nothing changed on your validator and no ETH was taken out. Please ask AVADO support before you try again." };
+    case "unknown":
+      return {
+        tone: "warning",
+        title: "Your AVADO can't tell how this ended",
+        text: r.action === "withdraw" ? "The transaction went through. Look on Etherscan under Withdrawals whether the ETH arrived." : "The transaction went through. Look at the validator above for its state.",
+      };
+    default:
+      return null;
+  }
+}
+
 /** How a sent request is doing, from the wallet to the payout. */
 export function Progress({ request: r, chainId, onForget }: { request: SentRequest; chainId: number; onForget?: () => void }) {
-  const link = chainId === 1 ? <ExternalLink href={`https://etherscan.io/tx/${r.hash}`}>See it on Etherscan</ExternalLink> : null;
+  const etherscan = r.stage === "unknown" || r.stage === "paid" ? `address/${r.address}#withdrawals` : `tx/${r.hash}`;
+  const link = chainId === 1 ? <ExternalLink href={`https://etherscan.io/${etherscan}`}>See it on Etherscan</ExternalLink> : null;
   const amount = r.amountGwei ? `${exactEth(BigInt(r.amountGwei))} ETH` : "";
   const forget = onForget && (
     <Button variant="secondary" size="sm" onClick={onForget}>
@@ -36,27 +60,17 @@ export function Progress({ request: r, chainId, onForget }: { request: SentReque
     </Button>
   );
 
-  if (r.stage === "failed") {
+  const end = ended(r);
+  if (end) {
     return (
-      <Notice tone="danger" title="The transaction failed" live>
-        <p>Nothing changed on your validator. Only the network fee was paid. You can try again.</p>
-        <div className="flex flex-wrap items-center gap-3">{link}{forget}</div>
-      </Notice>
-    );
-  }
-  if (r.stage === "different") {
-    return (
-      <Notice tone="danger" title="Your wallet sent something else" live>
-        <p>The transaction in your wallet was not this request. Your validator did not change because of it.</p>
-        <div className="flex flex-wrap items-center gap-3">{link}{forget}</div>
-      </Notice>
-    );
-  }
-  if (r.stage === "ignored") {
-    return (
-      <Notice tone="danger" title="Ethereum did not accept the request" live>
-        <p>The transaction went through, but nothing changed on your validator and no ETH was taken out. Please ask AVADO support before you try again.</p>
-        <div className="flex flex-wrap items-center gap-3">{link}{forget}</div>
+      <Notice tone={end.tone} title={end.title} live>
+        <p>{end.text}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {link}
+          {/* Until its block is final the request can still come back: keep the note, it holds the button back. */}
+          {r.final && forget}
+        </div>
+        <TechDetails lines={[r.hash]} />
       </Notice>
     );
   }
@@ -65,8 +79,16 @@ export function Progress({ request: r, chainId, onForget }: { request: SentReque
   const mined = accepted || r.stage === "processing";
   const at = (done: boolean, before: boolean): StepState => (done ? "done" : before ? "now" : "later");
   const paidLess = r.seen && r.amountGwei && r.seen.split(":")[1] !== r.amountGwei ? exactEth(BigInt(r.seen.split(":")[1])) : null;
+  const says =
+    r.stage === "paid"
+      ? `${paidLess ? `${paidLess} ETH` : amount} should be in ${shortAddress(r.address)} now.`
+      : r.stage === "accepted" && r.action === "withdraw"
+        ? `${paidLess ? `${paidLess} ETH (a little less than you asked for, because the balance had dropped)` : amount} will arrive in ${shortAddress(r.address)}. You don't have to do anything, and your validator keeps running.`
+        : r.stage === "accepted"
+          ? "Your validator is compounding now. Any ETH above 32 waits in Ethereum's queue first. Once it is back in the balance, you can take it out here."
+          : "Until Ethereum accepts it, this usually takes a few minutes. You can close this page.";
   return (
-    <div className="flex flex-col gap-4" role="status">
+    <div className="flex flex-col gap-4">
       <ol className="flex flex-col gap-3">
         <Step state="done">Sent from your wallet</Step>
         <Step state={at(mined, true)}>In a block</Step>
@@ -77,20 +99,13 @@ export function Progress({ request: r, chainId, onForget }: { request: SentReque
       </ol>
       {r.stage === "not-found" && Date.now() - r.sentAt > 15 * 60_000 && (
         <Notice tone="warning" title="Your AVADO does not see this transaction">
-          <p>Did you cancel it or speed it up in your wallet? Look at the activity there.</p>
+          <p>Look at the activity in your wallet. If you cancelled it there, remove this note.</p>
           {forget && <div>{forget}</div>}
         </Notice>
       )}
-      {!accepted && <p className="text-sm text-fg-muted">This usually takes a few minutes. You can close this window.</p>}
-      {r.stage === "accepted" && r.action === "withdraw" && (
-        <p className="text-sm text-fg">
-          {paidLess ? `${paidLess} ETH (a little less than you asked for, because the balance had dropped)` : amount} will arrive in {shortAddress(r.address)}. You don't have to do anything, and your validator keeps running.
-        </p>
-      )}
-      {r.stage === "accepted" && r.action === "compound" && (
-        <p className="text-sm text-fg">Your validator is compounding now. ETH above 32 is on its way back into it, which can take a while. After that you can take it out here.</p>
-      )}
-      {r.stage === "paid" && <p className="text-sm text-fg">{paidLess ? `${paidLess} ETH` : amount} should be in {shortAddress(r.address)} now.</p>}
+      <p role="status" className={cn("text-sm", accepted ? "text-fg" : "text-fg-muted")}>
+        {says}
+      </p>
       {link && <p className="text-sm">{link}</p>}
       <TechDetails lines={[r.hash, r.seen && `queue: ${r.seen}`]} />
     </div>

@@ -88,6 +88,7 @@ export function createMockApi(scenario = "mixed", latencyMs = 300): ActionsApi {
         enoughForFee: true,
         payout: action === "withdraw" ? { epoch: 2000, time: Date.now() + 9 * DAY, sure: true } : null,
         before: v.pendingWithdrawals.map((p) => `${p.epoch}:${p.amountGwei}`),
+        fromBlock: 1,
       };
     },
     async follow(q): Promise<Followed> {

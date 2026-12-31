@@ -1,6 +1,6 @@
 /** Building blocks of this app's pages, as in the Rocket Pool and Qtum apps. */
-import type { ReactNode } from "react";
-import { StatusDot, cn } from "../../../components/ui";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button, StatusDot, cn } from "../../../components/ui";
 import { toChecksumAddress } from "../../../lib/checksum";
 import { useMode } from "../../../settings/ModeProvider";
 import { explain } from "../lib/texts";
@@ -86,9 +86,42 @@ export function FullAddress({ address }: { address: string }) {
   // On a phone it breaks in the middle, not wherever the line ends.
   return (
     <span className="font-mono text-[0.8125rem]">
-      {full.slice(0, 22)}
-      <wbr />
-      {full.slice(22)}
+      <span className="inline-block">{full.slice(0, 21)}</span>
+      <span className="inline-block">{full.slice(21)}</span>
     </span>
+  );
+}
+
+/** Copies a text that has to be the same somewhere else (an address, this page's address). */
+export function CopyButton({ text, label }: { text: string; label: string }) {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(null), 2_500);
+    return () => clearTimeout(t);
+  }, [said]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setSaid("Copied");
+    } catch {
+      // On http the browser gives no clipboard to a page.
+      setSaid("Select the text and copy it");
+    }
+  };
+  return (
+    <Button variant="secondary" size="sm" onClick={() => void copy()}>
+      <span aria-live="polite">{said ?? label}</span>
+    </Button>
+  );
+}
+
+/** A line that opens to more. Large enough for a thumb. */
+export function More({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <details className={cn("text-sm", className)}>
+      <summary className="cursor-pointer py-2.5 font-medium">{title}</summary>
+      {children}
+    </details>
   );
 }

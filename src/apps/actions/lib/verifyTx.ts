@@ -10,8 +10,8 @@ import type { Action, PreparedTx } from "../api/types";
 
 export const WITHDRAWAL_CONTRACT = "0x00000961ef480eb55e80d19ad83579a64c007002";
 export const CONSOLIDATION_CONTRACT = "0x0000bbddc7ce488642fb579f8b00f3a590007251";
-/** 0.001 ETH: the most the page lets anyone pay the network's queue. */
-export const MAX_VALUE_WEI = 10n ** 15n;
+/** 0.0001 ETH: the most the page lets anyone pay the network's queue (the backend has the same limit). */
+export const MAX_VALUE_WEI = 10n ** 14n;
 
 /** Twice what the backend asks for after the Glamsterdam upgrade. */
 const MAX_GAS = 1_600_000n;
@@ -41,7 +41,7 @@ export function verifyTx(tx: PreparedTx, want: Expected): void {
   if (tx.chainId !== want.chainId) fail("network");
   if (tx.from.toLowerCase() !== want.address.toLowerCase()) fail("withdrawal address");
   if (!/^\d+$/.test(tx.value) || BigInt(tx.value) < 1n || BigInt(tx.value) > MAX_VALUE_WEI) fail("fee");
-  if (tx.gas !== null && (!/^\d+$/.test(tx.gas) || BigInt(tx.gas) > MAX_GAS)) fail("gas");
+  if (tx.gas === null || !/^\d+$/.test(tx.gas) || BigInt(tx.gas) > MAX_GAS) fail("gas");
 
   const data = tx.data.toLowerCase();
   if (!/^0x[0-9a-f]*$/.test(data)) fail("data");

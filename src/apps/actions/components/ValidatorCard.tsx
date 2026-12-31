@@ -1,7 +1,7 @@
 import { Badge, Button, Card } from "../../../components/ui";
 import type { Action, Validator } from "../api/types";
 import { exactEth, shortEth } from "../lib/amount";
-import { isOver, type SentRequest } from "../lib/requests";
+import { mayAskAgain, type SentRequest } from "../lib/requests";
 import { cardNote, day, shortAddress } from "../lib/texts";
 import { TechDetails } from "./common";
 import { Progress } from "./Progress";
@@ -9,14 +9,14 @@ import { Progress } from "./Progress";
 export interface ValidatorCardProps {
   validator: Validator;
   chainId: number;
-  /** The last request sent from here. While it is under way there is no second one. */
+  /** The newest request sent from here, until it is accepted. While it is under way there is no second one. */
   open?: SentRequest;
   /** The box is ready to prepare a transaction. */
   ready: boolean;
   /** Set when the action has to open in a tab of its own (inside the Admin): its address. */
   hrefFor?: (action: Action, v: Validator) => string;
   onStart: (action: Action, v: Validator) => void;
-  onForget: (hash: string) => void;
+  onForget: (id: string) => void;
   onRemove?: () => void;
 }
 
@@ -27,7 +27,7 @@ export function ValidatorCard({ validator: v, chainId, open, ready, hrefFor, onS
   const action: Action | null = note === null && known ? (compounding ? "withdraw" : "compound") : null;
   const available = BigInt(v.availableGwei);
   const queued = BigInt(v.pendingDepositGwei ?? "0");
-  const underWay = open !== undefined && !isOver(open.stage);
+  const underWay = open !== undefined && !mayAskAgain(open);
   const href = action && hrefFor?.(action, v);
   const label = action === "withdraw" ? "Take out ETH" : "Switch to compounding";
   const name = v.index !== null ? `Validator ${v.index}` : "New validator";
@@ -49,7 +49,7 @@ export function ValidatorCard({ validator: v, chainId, open, ready, hrefFor, onS
           <Button
             variant={action === "withdraw" ? "primary" : "secondary"}
             disabled={!ready}
-            aria-label={`${label}, ${name}`}
+            aria-label={`${label}, ${name}${href && ready ? " (opens in a new tab)" : ""}`}
             {...(href && ready ? { as: "a", href, target: "_blank", rel: "noopener" } : { onClick: () => onStart(action, v) })}
           >
             {label}
@@ -58,7 +58,7 @@ export function ValidatorCard({ validator: v, chainId, open, ready, hrefFor, onS
       </div>
       {open && (
         <div className="border-t border-border pt-4">
-          <Progress request={open} chainId={chainId} onForget={() => onForget(open.hash)} />
+          <Progress request={open} chainId={chainId} onForget={() => onForget(open.id)} />
         </div>
       )}
       {(v.pendingWithdrawals.length > 0 || queued > 0n) && (

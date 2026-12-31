@@ -12,8 +12,14 @@ export type AmountError = "empty" | "comma" | "not-a-number" | "too-precise" | "
 export function parseEth(input: string, maxGwei: bigint): { gwei: bigint } | { error: AmountError } {
   const text = input.trim();
   if (text === "") return { error: "empty" };
-  // "1,5" may mean 1.5 or 15: never guessed.
-  if (text.includes(",")) return { error: "comma" };
+  // Many phone keyboards only have a comma: "1,5" is 1.5. "1,500" could also mean 1500, so it is
+  // only read as 1.5 when 1500 is more than there is.
+  if (text.includes(",")) {
+    const [whole, frac, ...more] = text.split(",");
+    if (more.length > 0 || text.includes(".")) return { error: "comma" };
+    if (/^[1-9]\d{0,2}$/.test(whole) && /^\d{3}$/.test(frac) && BigInt(whole + frac) * GWEI_PER_ETH <= maxGwei) return { error: "comma" };
+    return parseEth(`${whole}.${frac}`, maxGwei);
+  }
   const m = /^(\d{1,9})?(?:\.(\d*))?$/.exec(text);
   if (!m || (m[1] === undefined && !m[2])) return { error: "not-a-number" };
   const frac = (m[2] ?? "").replace(/0+$/, "");
