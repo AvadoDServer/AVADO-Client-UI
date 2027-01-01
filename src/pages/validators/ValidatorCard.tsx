@@ -22,7 +22,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 /** One validator on a phone (and narrow windows). */
 export function ValidatorCard({ row, network, defaultFeeRecipient, onAction }: ValidatorItemProps) {
-  const status = validatorStatusText(row.state);
+  const status = validatorStatusText(row.state, row.syncing);
   return (
     <Card as="li" padding="sm" data-pubkey={row.pubkey} className="min-w-0">
       <div className="flex items-start justify-between gap-3">

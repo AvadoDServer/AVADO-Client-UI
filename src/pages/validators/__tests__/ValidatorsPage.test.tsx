@@ -104,6 +104,52 @@ describe("ValidatorsPage", () => {
     expect(within(rowOf(MOCK_PUBKEYS.active01)).getByText("Active")).toBeInTheDocument();
   });
 
+  it("doesn't say Waiting for deposit while the node is still syncing: the key may be an old validator", async () => {
+    const api = createMockApi();
+    vi.spyOn(api.beacon, "validator").mockResolvedValue(null);
+    const syncing = vi
+      .spyOn(api.beacon, "syncing")
+      .mockResolvedValue({ head_slot: "34463", sync_distance: "15963069", is_syncing: true });
+    renderPage(api, { pollMs: 30 });
+    await table();
+    const row = rowOf(MOCK_PUBKEYS.active01);
+    expect(within(row).getByText("Waiting for sync")).toBeInTheDocument();
+    expect(screen.queryByText("Waiting for deposit")).toBeNull();
+    expect(screen.queryByText("New key")).toBeNull();
+    // Said on the page itself: a tablet shows no tooltips.
+    expect(screen.getByText(/Nimbus is still syncing/)).toHaveTextContent(/keys are safe.*don't add them again/);
+
+    // Synced, and the node still doesn't know the key: now it is a new one.
+    syncing.mockResolvedValue({ head_slot: "15997532", sync_distance: "0", is_syncing: false });
+    await waitFor(() => expect(within(rowOf(MOCK_PUBKEYS.active01)).getByText("Waiting for deposit")).toBeInTheDocument());
+    expect(screen.queryByText(/is still syncing/)).toBeNull();
+  });
+
+  it("doesn't guess when the node can't say whether it is syncing", async () => {
+    const api = createMockApi();
+    vi.spyOn(api.beacon, "syncing").mockRejectedValue(new Error("timeout"));
+    renderPage(api);
+    await table();
+    const row = rowOf(MOCK_PUBKEYS.unknown);
+    expect(within(row).getByText("Status not available")).toBeInTheDocument();
+    expect(within(row).queryByText("New key")).toBeNull();
+    expect(within(rowOf(MOCK_PUBKEYS.active01)).getByText("Active")).toBeInTheDocument();
+  });
+
+  it("forgets the last known status when the node starts over (Free up space) and doesn't ask for syncing when every key is known", async () => {
+    const api = createMockApi();
+    const real = api.beacon.validator.bind(api.beacon);
+    const validator = vi.spyOn(api.beacon, "validator").mockImplementation((k) => real(k === MOCK_PUBKEYS.unknown ? MOCK_PUBKEYS.active01 : k));
+    const syncing = vi.spyOn(api.beacon, "syncing");
+    renderPage(api, { pollMs: 30 });
+    await table();
+    expect(within(rowOf(MOCK_PUBKEYS.active01)).getByText("Active")).toBeInTheDocument();
+    expect(syncing).not.toHaveBeenCalled();
+    validator.mockResolvedValue(null);
+    syncing.mockResolvedValue({ head_slot: "1", sync_distance: "15963069", is_syncing: true });
+    await waitFor(() => expect(within(rowOf(MOCK_PUBKEYS.active01)).getByText("Waiting for sync")).toBeInTheDocument());
+  });
+
   it("says the status is not available when the beacon call fails, without hiding the key", async () => {
     const api = createMockApi();
     vi.spyOn(api.beacon, "validator").mockRejectedValue(new Error("connect ECONNREFUSED"));

@@ -68,7 +68,7 @@ function StartingState({ client, message }: { client: string; message: string })
       <h2 className="text-lg font-semibold">{client} is starting</h2>
       <p className="max-w-md text-sm text-fg-muted">
         The validator list appears when {client} answers. That can take a few minutes after a restart or an update. This
-        page tries again by itself.
+        page tries again by itself. Does it take longer than 30 minutes? Check that your AVADO has internet.
       </p>
       {isAdvanced && <p className="max-w-md break-words text-xs text-fg-muted">Last error: {message}</p>}
     </Card>
@@ -151,6 +151,12 @@ export default function ValidatorsPage({ pollMs, retryMs }: ValidatorsPageProps 
         {error && (
           <p role="status" className="mb-4 rounded-lg border border-warning/30 bg-warning-subtle px-4 py-2.5 text-sm text-warning-text">
             {client} isn't answering right now, so this is the last known state. This page tries again by itself.
+          </p>
+        )}
+        {rows.some((r) => r.syncing) && (
+          <p role="status" className="mb-4 rounded-lg border border-accent/25 bg-accent-subtle px-4 py-2.5 text-sm text-fg">
+            {client} is still syncing. Status and balance show up here by themselves when it is done. Your validator keys
+            are safe: don't add them again, and don't deposit again.
           </p>
         )}
         <Card padding="none" className="hidden overflow-hidden lg:block">
