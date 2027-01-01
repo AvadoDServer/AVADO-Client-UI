@@ -17,6 +17,13 @@ const withStatus = (status: ValidatorStatus): ValidatorState => ({ ...MOCK_BEACO
 const ADDR = "0x1234567890abcdef1234567890abcdef12345678";
 
 describe("validatorStatusText", () => {
+  it("maps a beacon 404 (null) to Waiting for sync while the node is syncing", () => {
+    const s = validatorStatusText(null, true);
+    expect(s.label).toBe("Waiting for sync");
+    expect(s.detail).toMatch(/don't need to add it again/);
+    expect(validatorStatusText({ ...MOCK_BEACON_VALIDATORS[0], status: "active_ongoing" }, true).label).toBe("Active");
+  });
+
   it("maps a beacon 404 (null) to Waiting for deposit, not an error", () => {
     const s = validatorStatusText(null);
     expect(s.label).toBe("Waiting for deposit");

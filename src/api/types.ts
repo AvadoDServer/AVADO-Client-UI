@@ -146,7 +146,7 @@ export interface BeaconApi {
   peers(): Promise<Peer[]>;
   /** Short client version, e.g. "v26.8.0". */
   version(): Promise<string>;
-  /** `null` when the beacon node doesn't know the key yet (HTTP 404: waiting for deposit). */
+  /** `null` when the beacon node doesn't know the key yet (HTTP 404: waiting for deposit, or the node is still syncing). */
   validator(pubkey: string): Promise<ValidatorState | null>;
   /** POST /eth/v1/beacon/pool/voluntary_exits */
   submitVoluntaryExit(msg: SignedVoluntaryExit): Promise<void>;

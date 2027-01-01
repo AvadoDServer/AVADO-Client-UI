@@ -70,6 +70,18 @@ export const WAITING_FOR_DEPOSIT: StatusText = {
     "The beacon chain doesn't know this key yet. That's normal for a new key: it shows up some hours after the deposit is made.",
 };
 
+/**
+ * The beacon node answered 404 while it is still syncing: it only knows the
+ * validators up to the day it has reached, so this says nothing about the
+ * deposit. The key may well belong to a validator that has worked for years.
+ */
+export const WAITING_FOR_SYNC: StatusText = {
+  label: "Waiting for sync",
+  tone: "neutral",
+  detail:
+    "The beacon node is still catching up with the chain, so it doesn't know this validator yet. The status shows up by itself when it is synced. Your key is safe, you don't need to add it again.",
+};
+
 /** The beacon node could not be asked (starting, syncing or unreachable). */
 export const STATUS_UNAVAILABLE: StatusText = {
   label: "Status not available",
@@ -79,10 +91,11 @@ export const STATUS_UNAVAILABLE: StatusText = {
 
 /**
  * `state` is what `beacon.validator()` returned: a record, `null` for a 404
- * (waiting for deposit) or `undefined` when the call failed.
+ * (waiting for deposit, or for the sync when the node is `syncing`) or
+ * `undefined` when the call failed.
  */
-export function validatorStatusText(state: ValidatorState | null | undefined): StatusText {
-  if (state === null) return WAITING_FOR_DEPOSIT;
+export function validatorStatusText(state: ValidatorState | null | undefined, syncing = false): StatusText {
+  if (state === null) return syncing ? WAITING_FOR_SYNC : WAITING_FOR_DEPOSIT;
   if (state === undefined) return STATUS_UNAVAILABLE;
   return (
     STATUS[state.status] ?? {
