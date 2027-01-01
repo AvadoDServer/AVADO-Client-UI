@@ -38,7 +38,7 @@ export function ExternalIcon({ className }: { className?: string }) {
   );
 }
 
-/** Index (or "New key") linking to the validator on beaconcha.in, with the short pubkey below. */
+/** Index ("New key" before the deposit, "Validator" when that is not known) linking to the validator on beaconcha.in, with the short pubkey below. */
 export function ValidatorIdentity({ row, network }: Pick<ValidatorItemProps, "row" | "network">) {
   const href = beaconchainValidatorUrl(network, row.pubkey);
   return (
@@ -50,7 +50,7 @@ export function ValidatorIdentity({ row, network }: Pick<ValidatorItemProps, "ro
         className="inline-flex items-center gap-1.5 font-semibold text-fg hover:text-accent"
         title="Open on beaconcha.in"
       >
-        {row.state ? row.state.index : "New key"}
+        {row.state ? row.state.index : row.state === null && !row.syncing ? "New key" : "Validator"}
         <ExternalIcon className="text-fg-muted" />
         <span className="sr-only">(opens beaconcha.in in a new tab)</span>
       </a>
@@ -62,7 +62,7 @@ export function ValidatorIdentity({ row, network }: Pick<ValidatorItemProps, "ro
 }
 
 export function ValidatorStatus({ row }: { row: ValidatorRowData }) {
-  const s = validatorStatusText(row.state);
+  const s = validatorStatusText(row.state, row.syncing);
   return (
     <span title={s.detail}>
       <StatusPill status={{ tone: s.tone, label: s.label }} />

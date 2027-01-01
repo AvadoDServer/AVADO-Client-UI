@@ -12,6 +12,8 @@ export interface ValidatorRowData {
    * yet (HTTP 404, waiting for deposit), `undefined` when it didn't answer.
    */
   state: ValidatorState | null | undefined;
+  /** `state` is `null` while the node is still syncing: it may just not have reached this validator's deposit. */
+  syncing?: boolean;
   /**
    * What the keymanager reports as this key's fee recipient: the override or
    * the default. `null` when it has none, `undefined` when it didn't answer.
@@ -89,6 +91,21 @@ export async function loadValidators(api: Api, previous?: ValidatorsData | null)
       feeRecipient: feeRecipient === undefined && last ? last.feeRecipient : feeRecipient,
     };
   });
+
+  // A node that is still syncing answers 404 for validators that have worked
+  // for years. Unknown while syncing is not "waiting for deposit", and when the
+  // node doesn't say whether it is syncing, neither is claimed.
+  if (rows.some((r) => r.state === null)) {
+    const syncing = await api.beacon.syncing().then(
+      (s) => s.is_syncing,
+      () => undefined,
+    );
+    for (const r of rows) {
+      if (r.state !== null) continue;
+      if (syncing === undefined) r.state = undefined;
+      else r.syncing = syncing;
+    }
+  }
 
   return {
     rows: sortRows(rows),
